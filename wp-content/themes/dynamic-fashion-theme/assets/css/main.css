@@ -736,13 +736,49 @@ a:hover { color: var(--vl-accent-deep); }
   color: #3b4553;
 }
 .vl-cod__form input,
-.vl-cod__form textarea {
+.vl-cod__form textarea,
+.vl-cod__form select {
   width: 100%;
   border: 1px solid #ddd2c2;
   border-radius: 12px;
   padding: 0.7rem 0.85rem;
   font: inherit;
   background: #fff;
+}
+.vl-cod__form input:focus,
+.vl-cod__form textarea:focus,
+.vl-cod__form select:focus {
+  outline: none;
+  border-color: var(--vl-navy);
+  box-shadow: 0 0 0 3px rgba(28, 36, 48, 0.08);
+}
+.vl-field__hint {
+  display: block;
+  margin-top: 0.28rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--vl-muted);
+}
+.vl-field__error {
+  margin-top: 0.28rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #a12828;
+}
+.vl-field__error[hidden] { display: none; }
+.vl-field__error:not([hidden]) { display: block; }
+.vl-field.is-invalid input,
+.vl-field.is-invalid textarea,
+.vl-field.is-invalid select {
+  border-color: #d45353;
+  background: #fff8f8;
+}
+.vl-field.is-valid input,
+.vl-field.is-valid textarea,
+.vl-field.is-valid select {
+  border-color: #1f7a4d;
 }
 .vl-cod__row {
   display: grid;

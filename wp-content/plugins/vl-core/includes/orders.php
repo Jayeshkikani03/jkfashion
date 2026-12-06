@@ -121,6 +121,156 @@ function vl_cod_collect_order_lines() {
 }
 
 /**
+ * Collapse extra spaces in a customer field.
+ *
+ * @param string $text Raw text.
+ * @return string
+ */
+function vl_cod_collapse_text( $text ) {
+	$text = trim( (string) $text );
+	$text = preg_replace( '/\s+/u', ' ', $text );
+	return is_string( $text ) ? $text : trim( (string) $text );
+}
+
+/**
+ * Character length that works with or without mbstring.
+ *
+ * @param string $text Text.
+ * @return int
+ */
+function vl_cod_strlen( $text ) {
+	return function_exists( 'mb_strlen' ) ? (int) mb_strlen( $text ) : strlen( $text );
+}
+
+/**
+ * Normalize a mobile from any country to digits, keeping a leading +.
+ *
+ * Accepts local numbers and international ones such as +91, +1, +44 or 00.
+ *
+ * @param string $phone Raw phone.
+ * @return string
+ */
+function vl_cod_normalize_phone( $phone ) {
+	$phone = trim( (string) $phone );
+	$phone = preg_replace( '/[\s().-]+/', '', $phone );
+	if ( ! is_string( $phone ) || '' === $phone ) {
+		return '';
+	}
+
+	$plus = false;
+	if ( 0 === strpos( $phone, '00' ) ) {
+		$phone = substr( $phone, 2 );
+		$plus  = true;
+	} elseif ( '+' === substr( $phone, 0, 1 ) ) {
+		$phone = substr( $phone, 1 );
+		$plus  = true;
+	}
+
+	$digits = preg_replace( '/\D+/', '', $phone );
+	if ( ! is_string( $digits ) || '' === $digits ) {
+		return '';
+	}
+	if ( strlen( $digits ) > 15 ) {
+		$digits = substr( $digits, 0, 15 );
+	}
+	if ( $plus && '0' === $digits[0] ) {
+		return '';
+	}
+
+	return ( $plus ? '+' : '' ) . $digits;
+}
+
+/**
+ * Reject a number made of one repeated digit, such as 00000000.
+ *
+ * @param string $phone Normalized phone.
+ * @return bool
+ */
+function vl_cod_phone_is_fake( $phone ) {
+	$digits = ltrim( (string) $phone, '+' );
+	return (bool) preg_match( '/^(\d)\1+$/', $digits );
+}
+
+/**
+ * Validate and normalize COD delivery details.
+ *
+ * @param array $raw Sanitized field values.
+ * @return array|WP_Error Clean values, or an error whose data is field => message.
+ */
+function vl_validate_cod_customer( $raw ) {
+	$errors = array();
+
+	$name = vl_cod_collapse_text( isset( $raw['name'] ) ? $raw['name'] : '' );
+	$name = str_replace( array( '’', '‘', '`' ), "'", $name );
+	if ( '' === $name ) {
+		$errors['customer_name'] = __( 'Enter your full name.', 'vl-core' );
+	} elseif ( ! preg_match( "/^\\p{L}[\\p{L}\\p{M}\\s.'-]{1,59}$/u", $name ) ) {
+		$errors['customer_name'] = __( 'Enter your name using letters. Spaces, dots and hyphens are fine.', 'vl-core' );
+	} else {
+		$letters = array();
+		preg_match_all( '/\p{L}/u', $name, $letters );
+		if ( count( $letters[0] ) < 2 ) {
+			$errors['customer_name'] = __( 'Enter your full name.', 'vl-core' );
+		}
+	}
+
+	$phone = vl_cod_normalize_phone( isset( $raw['phone'] ) ? $raw['phone'] : '' );
+	if ( ! preg_match( '/^(?:\+[1-9]\d{7,14}|[0-9]\d{7,14})$/', $phone ) ) {
+		$errors['customer_phone'] = __( 'Enter a valid mobile number, 8 to 15 digits. Add a country code such as +91, +1 or +44.', 'vl-core' );
+	} elseif ( vl_cod_phone_is_fake( $phone ) ) {
+		$errors['customer_phone'] = __( 'That mobile number does not look real. Check the digits and try again.', 'vl-core' );
+	}
+
+	$address = vl_cod_collapse_text( isset( $raw['address'] ) ? $raw['address'] : '' );
+	$address_len = vl_cod_strlen( $address );
+	if ( $address_len < 5 ) {
+		$errors['customer_address'] = __( 'Enter the house number, street and area.', 'vl-core' );
+	} elseif ( $address_len > 300 ) {
+		$errors['customer_address'] = __( 'Address is too long. Keep it under 300 characters.', 'vl-core' );
+	} elseif ( ! preg_match( '/[\p{L}\d]/u', $address ) ) {
+		$errors['customer_address'] = __( 'Enter the house number, street and area.', 'vl-core' );
+	}
+
+	$city = vl_cod_collapse_text( isset( $raw['city'] ) ? $raw['city'] : '' );
+	if ( '' === $city ) {
+		$errors['customer_city'] = __( 'Enter your city.', 'vl-core' );
+	} elseif ( ! preg_match( "/^[\\p{L}\\d][\\p{L}\\d\\s.'-]{1,39}$/u", $city ) ) {
+		$errors['customer_city'] = __( 'Enter a proper city name.', 'vl-core' );
+	}
+
+	$state = vl_cod_collapse_text( isset( $raw['state'] ) ? $raw['state'] : '' );
+	if ( '' === $state ) {
+		$errors['customer_state'] = __( 'Enter your state or region.', 'vl-core' );
+	} elseif ( ! preg_match( "/^\\p{L}[\\p{L}\\p{M}\\s.'-]{1,39}$/u", $state ) ) {
+		$errors['customer_state'] = __( 'Enter your state or region.', 'vl-core' );
+	}
+
+	$pincode = strtoupper( vl_cod_collapse_text( isset( $raw['pincode'] ) ? $raw['pincode'] : '' ) );
+	if ( ! preg_match( '/^[A-Z0-9][A-Z0-9 -]{2,9}$/', $pincode ) || ! preg_match( '/\d/', $pincode ) ) {
+		$errors['customer_pincode'] = __( 'Enter a valid postal code.', 'vl-core' );
+	}
+
+	$note = vl_cod_collapse_text( isset( $raw['note'] ) ? $raw['note'] : '' );
+	if ( vl_cod_strlen( $note ) > 200 ) {
+		$errors['customer_note'] = __( 'Note should be under 200 characters.', 'vl-core' );
+	}
+
+	if ( $errors ) {
+		return new WP_Error( 'invalid_details', __( 'Please correct the highlighted details.', 'vl-core' ), $errors );
+	}
+
+	return array(
+		'name'    => $name,
+		'phone'   => $phone,
+		'address' => $address,
+		'city'    => $city,
+		'state'   => $state,
+		'pincode' => $pincode,
+		'note'    => $note,
+	);
+}
+
+/**
  * Handle COD order submit (AJAX + non-JS fallback).
  */
 function vl_handle_cod_order() {
@@ -131,17 +281,41 @@ function vl_handle_cod_order() {
 		vl_cod_respond( false, __( 'Security check failed. Refresh and try again.', 'vl-core' ), $is_ajax );
 	}
 
-	$name    = isset( $_POST['customer_name'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_name'] ) ) : '';
-	$phone   = isset( $_POST['customer_phone'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_phone'] ) ) : '';
-	$address = isset( $_POST['customer_address'] ) ? sanitize_textarea_field( wp_unslash( $_POST['customer_address'] ) ) : '';
-	$city    = isset( $_POST['customer_city'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_city'] ) ) : '';
-	$pincode = isset( $_POST['customer_pincode'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_pincode'] ) ) : '';
-	$note    = isset( $_POST['customer_note'] ) ? sanitize_textarea_field( wp_unslash( $_POST['customer_note'] ) ) : '';
+	$name      = isset( $_POST['customer_name'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_name'] ) ) : '';
+	$phone     = isset( $_POST['customer_phone'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_phone'] ) ) : '';
+	$address   = isset( $_POST['customer_address'] ) ? sanitize_textarea_field( wp_unslash( $_POST['customer_address'] ) ) : '';
+	$city      = isset( $_POST['customer_city'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_city'] ) ) : '';
+	$state     = isset( $_POST['customer_state'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_state'] ) ) : '';
+	$pincode   = isset( $_POST['customer_pincode'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_pincode'] ) ) : '';
+	$note      = isset( $_POST['customer_note'] ) ? sanitize_textarea_field( wp_unslash( $_POST['customer_note'] ) ) : '';
 	$from_cart = ! empty( $_POST['from_cart'] );
 
-	if ( '' === $name || '' === $phone || '' === $address ) {
-		vl_cod_respond( false, __( 'Please fill name, phone and address.', 'vl-core' ), $is_ajax );
+	$customer = vl_validate_cod_customer(
+		array(
+			'name'    => $name,
+			'phone'   => $phone,
+			'address' => $address,
+			'city'    => $city,
+			'state'   => $state,
+			'pincode' => $pincode,
+			'note'    => $note,
+		)
+	);
+	if ( is_wp_error( $customer ) ) {
+		$fields = $customer->get_error_data();
+		if ( ! is_array( $fields ) ) {
+			$fields = array();
+		}
+		vl_cod_respond( false, $customer->get_error_message(), $is_ajax, 0, '', $fields );
 	}
+
+	$name    = $customer['name'];
+	$phone   = $customer['phone'];
+	$address = $customer['address'];
+	$city    = $customer['city'];
+	$state   = $customer['state'];
+	$pincode = $customer['pincode'];
+	$note    = $customer['note'];
 
 	$bundle = vl_cod_collect_order_lines();
 	if ( is_wp_error( $bundle ) ) {
@@ -182,6 +356,7 @@ function vl_handle_cod_order() {
 		'_vl_order_phone'        => $phone,
 		'_vl_order_address'      => $address,
 		'_vl_order_city'         => $city,
+		'_vl_order_state'        => $state,
 		'_vl_order_pincode'      => $pincode,
 		'_vl_order_note'         => $note,
 		'_vl_order_status'       => 'new',
@@ -199,11 +374,12 @@ function vl_handle_cod_order() {
 				'comment_author_email' => '',
 				'comment_author_url'   => '',
 				'comment_content'      => sprintf(
-					"COD Order #%d\nPhone: %s\nAddress: %s, %s %s\nQty: %d | Line: %s\nOrder total: %s\nNote: %s",
+					"COD Order #%d\nPhone: %s\nAddress: %s, %s, %s %s\nQty: %d | Line: %s\nOrder total: %s\nNote: %s",
 					$order_id,
 					$phone,
 					$address,
 					$city,
+					$state,
 					$pincode,
 					$line['qty'],
 					vl_format_price( $line['line_total'] ),
@@ -249,7 +425,11 @@ add_action( 'admin_post_vl_cod_order', 'vl_handle_cod_order' );
  * @param int    $order_id Order ID.
  * @param string $base_url Optional redirect base.
  */
-function vl_cod_respond( $ok, $message, $is_ajax, $order_id = 0, $base_url = '' ) {
+function vl_cod_respond( $ok, $message, $is_ajax, $order_id = 0, $base_url = '', $fields = array() ) {
+	if ( ! is_array( $fields ) ) {
+		$fields = array();
+	}
+
 	if ( $is_ajax ) {
 		if ( $ok ) {
 			$redirect_url = $base_url ? $base_url : '';
@@ -271,7 +451,16 @@ function vl_cod_respond( $ok, $message, $is_ajax, $order_id = 0, $base_url = '' 
 				)
 			);
 		}
-		wp_send_json_error( array( 'message' => $message ) );
+		wp_send_json_error(
+			array(
+				'message' => $message,
+				'fields'  => $fields,
+			)
+		);
+	}
+
+	if ( ! $ok && $fields ) {
+		$message = trim( $message . ' ' . implode( ' ', $fields ) );
 	}
 
 	$redirect = $base_url ? $base_url : ( wp_get_referer() ? wp_get_referer() : home_url( '/' ) );
@@ -432,7 +621,7 @@ function vl_render_order_metabox( $post ) {
 		<tr><th><?php esc_html_e( 'Total', 'vl-core' ); ?></th><td><strong><?php echo esc_html( vl_format_price( $get( '_vl_order_total' ) ) ); ?></strong></td></tr>
 		<tr><th><?php esc_html_e( 'Customer', 'vl-core' ); ?></th><td><?php echo esc_html( $get( '_vl_order_name' ) ); ?></td></tr>
 		<tr><th><?php esc_html_e( 'Phone', 'vl-core' ); ?></th><td><a href="tel:<?php echo esc_attr( $get( '_vl_order_phone' ) ); ?>"><?php echo esc_html( $get( '_vl_order_phone' ) ); ?></a></td></tr>
-		<tr><th><?php esc_html_e( 'Address', 'vl-core' ); ?></th><td><?php echo nl2br( esc_html( $get( '_vl_order_address' ) ) ); ?><br><?php echo esc_html( trim( $get( '_vl_order_city' ) . ' ' . $get( '_vl_order_pincode' ) ) ); ?></td></tr>
+		<tr><th><?php esc_html_e( 'Address', 'vl-core' ); ?></th><td><?php echo nl2br( esc_html( $get( '_vl_order_address' ) ) ); ?><br><?php echo esc_html( implode( ', ', array_filter( array( $get( '_vl_order_city' ), $get( '_vl_order_state' ), $get( '_vl_order_pincode' ) ) ) ) ); ?></td></tr>
 		<tr><th><?php esc_html_e( 'Note', 'vl-core' ); ?></th><td><?php echo esc_html( $get( '_vl_order_note' ) ?: '—' ); ?></td></tr>
 	</table>
 	<?php

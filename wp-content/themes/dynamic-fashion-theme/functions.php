@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'DFT_VERSION', '1.9.4' );
+define( 'DFT_VERSION', '1.9.8' );
 define( 'DFT_DIR', get_template_directory() );
 define( 'DFT_URI', get_template_directory_uri() );
 
@@ -89,6 +89,22 @@ function dft_enqueue_assets() {
 				'placeOrder' => __( 'Place COD order', 'dynamic-fashion' ),
 				'viewCart'   => __( 'View cart', 'dynamic-fashion' ),
 				'error'      => __( 'Something went wrong. Try again.', 'dynamic-fashion' ),
+				'validation' => array(
+					'summary'       => __( 'Please correct the highlighted details.', 'dynamic-fashion' ),
+					'nameRequired'  => __( 'Enter your full name.', 'dynamic-fashion' ),
+					'nameInvalid'   => __( 'Enter your name using letters. Spaces, dots and hyphens are fine.', 'dynamic-fashion' ),
+					'nameShort'     => __( 'Enter your full name.', 'dynamic-fashion' ),
+					'phoneInvalid'  => __( 'Enter a valid mobile number, 8 to 15 digits. Add a country code such as +91, +1 or +44.', 'dynamic-fashion' ),
+					'phoneFake'     => __( 'That mobile number does not look real. Check the digits and try again.', 'dynamic-fashion' ),
+					'addressShort'  => __( 'Enter the house number, street and area.', 'dynamic-fashion' ),
+					'addressLong'   => __( 'Address is too long. Keep it under 300 characters.', 'dynamic-fashion' ),
+					'addressWords'  => __( 'Enter the house number, street and area.', 'dynamic-fashion' ),
+					'cityRequired'  => __( 'Enter your city.', 'dynamic-fashion' ),
+					'cityInvalid'   => __( 'Enter a proper city name.', 'dynamic-fashion' ),
+					'stateRequired' => __( 'Enter your state or region.', 'dynamic-fashion' ),
+					'pinInvalid'    => __( 'Enter a valid postal code.', 'dynamic-fashion' ),
+					'noteLong'      => __( 'Note should be under 200 characters.', 'dynamic-fashion' ),
+				),
 			),
 		)
 	);
