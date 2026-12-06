@@ -67,12 +67,14 @@ foreach ( $sections as $section ) {
 }
 
 if ( $rendered < 1 ) {
-	$any = new WP_Query(
-		array(
-			'post_type'      => 'fashion_product',
-			'posts_per_page' => 12,
-		)
-	);
+	$any = function_exists( 'vl_query_products' )
+		? vl_query_products( array( 'posts_per_page' => 12 ) )
+		: new WP_Query(
+			array(
+				'post_type'      => 'fashion_product',
+				'posts_per_page' => 12,
+			)
+		);
 	if ( $any->have_posts() ) :
 		?>
 		<section class="vl-section">

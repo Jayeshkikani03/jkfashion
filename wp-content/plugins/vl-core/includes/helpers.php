@@ -75,6 +75,26 @@ function vl_product_has_flag( $post_id, $flag ) {
 }
 
 /**
+ * Meta query clause that excludes products hidden from catalog/listings.
+ *
+ * @return array
+ */
+function vl_visible_products_meta_query() {
+	return array(
+		'relation' => 'OR',
+		array(
+			'key'     => '_vl_hide_from_catalog',
+			'compare' => 'NOT EXISTS',
+		),
+		array(
+			'key'     => '_vl_hide_from_catalog',
+			'value'   => '1',
+			'compare' => '!=',
+		),
+	);
+}
+
+/**
  * Query products by category slug or flags.
  *
  * @param array $args Query args.
@@ -87,6 +107,7 @@ function vl_query_products( $args = array() ) {
 		'posts_per_page' => 8,
 		'orderby'        => 'date',
 		'order'          => 'DESC',
+		'no_found_rows'  => true,
 	);
 
 	$args = wp_parse_args( $args, $defaults );
@@ -102,15 +123,22 @@ function vl_query_products( $args = array() ) {
 		unset( $args['category_slug'] );
 	}
 
+	$meta_clauses = array( vl_visible_products_meta_query() );
 	if ( ! empty( $args['meta_flag'] ) ) {
-		$args['meta_query'] = array(
-			array(
-				'key'   => $args['meta_flag'],
-				'value' => '1',
-			),
+		$meta_clauses[] = array(
+			'key'   => $args['meta_flag'],
+			'value' => '1',
 		);
 		unset( $args['meta_flag'] );
 	}
+
+	if ( ! empty( $args['meta_query'] ) && is_array( $args['meta_query'] ) ) {
+		$meta_clauses[] = $args['meta_query'];
+	}
+
+	$args['meta_query'] = count( $meta_clauses ) > 1
+		? array_merge( array( 'relation' => 'AND' ), $meta_clauses )
+		: $meta_clauses;
 
 	return new WP_Query( $args );
 }

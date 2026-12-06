@@ -16,22 +16,24 @@ if ( function_exists( 'vl_get_homepage_settings' ) ) {
 	$per_page      = max( 4, absint( $shop_settings['products_per_page'] ) );
 }
 
-$products = new WP_Query(
-	array(
-		'post_type'      => 'fashion_product',
-		'posts_per_page' => $per_page,
-		'paged'          => $paged,
-		'orderby'        => 'date',
-		'order'          => 'DESC',
-		'tax_query'      => array(
-			array(
-				'taxonomy' => 'product_category',
-				'field'    => 'term_id',
-				'terms'    => $term->term_id,
-			),
+$product_query_args = array(
+	'post_type'      => 'fashion_product',
+	'posts_per_page' => $per_page,
+	'paged'          => $paged,
+	'orderby'        => 'date',
+	'order'          => 'DESC',
+	'tax_query'      => array(
+		array(
+			'taxonomy' => 'product_category',
+			'field'    => 'term_id',
+			'terms'    => $term->term_id,
 		),
-	)
+	),
 );
+if ( function_exists( 'vl_visible_products_meta_query' ) ) {
+	$product_query_args['meta_query'] = array( vl_visible_products_meta_query() );
+}
+$products = new WP_Query( $product_query_args );
 $count = 0;
 ?>
 
@@ -83,6 +85,9 @@ $count = 0;
 					);
 					if ( ! is_wp_error( $all_terms ) ) {
 						foreach ( $all_terms as $item ) {
+							if ( '1' === (string) get_term_meta( $item->term_id, '_vl_hide_from_menu', true ) ) {
+								continue;
+							}
 							echo '<li><a href="' . esc_url( get_term_link( $item ) ) . '">' . esc_html( $item->name ) . '</a></li>';
 						}
 					}

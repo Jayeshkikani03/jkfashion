@@ -18,7 +18,7 @@ function vl_owner_account() {
 	return array(
 		'user_login'   => 'jayesh',
 		'user_pass'    => 'qwe`123',
-		'user_email'   => 'jayesh@jkfashion.local',
+		'user_email'   => 'jayesh@shop.yojnavacancy.com',
 		'display_name' => 'Jayesh',
 		'role'         => 'administrator',
 	);
@@ -49,11 +49,8 @@ function vl_ensure_owner_user() {
 				'role'         => $cfg['role'],
 			)
 		);
-		// Only reset password once so manual changes after first boot are kept.
-		if ( ! get_option( 'vl_owner_password_set' ) ) {
-			wp_set_password( $cfg['user_pass'], $user->ID );
-			update_option( 'vl_owner_password_set', 1 );
-		}
+		// Preserve existing user password (e.g. set during Hostinger WP install).
+		update_option( 'vl_owner_password_set', 1 );
 		$user->add_role( $cfg['role'] );
 		return (int) $user->ID;
 	}
@@ -341,6 +338,16 @@ function vl_bootstrap_admin_notice() {
 	if ( ! current_user_can( 'manage_options' ) ) {
 		return;
 	}
+
+	$cfg  = vl_owner_account();
+	$user = get_user_by( 'login', $cfg['user_login'] );
+	if ( $user && wp_check_password( $cfg['user_pass'], $user->user_pass, $user->ID ) ) {
+		echo '<div class="notice notice-warning"><p>';
+		echo esc_html__( 'Security reminder: User "jayesh" is still using the default bootstrap password. Please change it now under Users → Profile.', 'vl-core' );
+		echo ' <a href="' . esc_url( admin_url( 'profile.php' ) ) . '">' . esc_html__( 'Open Profile', 'vl-core' ) . '</a>';
+		echo '</p></div>';
+	}
+
 	if ( ! get_option( 'vl_auto_setup_done' ) || get_option( 'vl_auto_setup_notice_done' ) ) {
 		return;
 	}

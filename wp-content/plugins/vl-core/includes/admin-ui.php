@@ -35,7 +35,8 @@ function vl_admin_enqueue( $hook ) {
 		return;
 	}
 
-	$need = in_array( $screen->post_type, array( 'fashion_product', 'vl_ad' ), true )
+	$need = in_array( $screen->post_type, array( 'fashion_product', 'vl_ad', 'page' ), true )
+		|| 'edit-product_category' === $screen->id
 		|| 'dashboard' === $screen->id
 		|| 'toplevel_page_vl-settings' === $screen->id;
 
@@ -43,9 +44,18 @@ function vl_admin_enqueue( $hook ) {
 		return;
 	}
 
-	wp_enqueue_media();
+	if ( 'post' === $screen->base ) {
+		wp_enqueue_media();
+	}
+	$deps = array( 'jquery' );
+	if ( 'edit' === $screen->base ) {
+		$deps[] = 'inline-edit-post';
+	} elseif ( 'edit-tags' === $screen->base ) {
+		$deps[] = 'inline-edit-tax';
+	}
+
 	wp_enqueue_style( 'vl-admin', VL_CORE_URL . 'assets/admin.css', array(), VL_CORE_VERSION );
-	wp_enqueue_script( 'vl-admin', VL_CORE_URL . 'assets/admin.js', array( 'jquery' ), VL_CORE_VERSION, true );
+	wp_enqueue_script( 'vl-admin', VL_CORE_URL . 'assets/admin.js', $deps, VL_CORE_VERSION, true );
 	wp_localize_script(
 		'vl-admin',
 		'vlAdmin',
@@ -347,8 +357,9 @@ function vl_product_columns( $columns ) {
 	foreach ( $columns as $key => $label ) {
 		$new[ $key ] = $label;
 		if ( 'title' === $key ) {
-			$new['vl_thumb'] = __( 'Image', 'vl-core' );
-			$new['vl_price'] = __( 'Price', 'vl-core' );
+			$new['vl_thumb']      = __( 'Image', 'vl-core' );
+			$new['vl_price']      = __( 'Price', 'vl-core' );
+			$new['vl_visibility'] = __( 'Visibility', 'vl-core' );
 		}
 	}
 	unset( $new['comments'] );
@@ -373,8 +384,30 @@ function vl_product_column_content( $column, $post_id ) {
 	if ( 'vl_price' === $column ) {
 		echo wp_kses_post( vl_get_product_price_html( $post_id ) );
 	}
+	if ( 'vl_visibility' === $column ) {
+		$hidden = '1' === (string) get_post_meta( $post_id, '_vl_hide_from_catalog', true );
+		$label  = $hidden ? __( 'Hidden (URL only)', 'vl-core' ) : __( 'Visible', 'vl-core' );
+		echo '<span class="vl-prod-vis-val" data-hidden="' . ( $hidden ? '1' : '0' ) . '">' . esc_html( $label ) . '</span>';
+	}
 }
 add_action( 'manage_fashion_product_posts_custom_column', 'vl_product_column_content', 10, 2 );
+
+/**
+ * Show "Hidden (URL only)" label next to hidden products in admin list.
+ *
+ * @param string[] $states Post states.
+ * @param WP_Post  $post   Post object.
+ * @return string[]
+ */
+function vl_product_hidden_post_state( $states, $post ) {
+	if ( $post instanceof WP_Post && 'fashion_product' === $post->post_type ) {
+		if ( '1' === (string) get_post_meta( $post->ID, '_vl_hide_from_catalog', true ) ) {
+			$states['vl_hidden_catalog'] = __( 'Hidden (URL only)', 'vl-core' );
+		}
+	}
+	return $states;
+}
+add_filter( 'display_post_states', 'vl_product_hidden_post_state', 10, 2 );
 
 /**
  * Ad list columns.
@@ -384,6 +417,7 @@ add_action( 'manage_fashion_product_posts_custom_column', 'vl_product_column_con
  */
 function vl_ad_columns( $columns ) {
 	$columns['vl_slot']    = __( 'Slot tag', 'vl-core' );
+	$columns['vl_size']    = __( 'Size', 'vl-core' );
 	$columns['vl_enabled'] = __( 'Status', 'vl-core' );
 	return $columns;
 }
@@ -398,12 +432,18 @@ add_filter( 'manage_vl_ad_posts_columns', 'vl_ad_columns' );
 function vl_ad_column_content( $column, $post_id ) {
 	if ( 'vl_slot' === $column ) {
 		$slots = vl_get_ad_slots();
-		$slot  = get_post_meta( $post_id, '_vl_ad_slot', true );
-		echo esc_html( isset( $slots[ $slot ] ) ? $slots[ $slot ] . ' (' . $slot . ')' : $slot );
+		$slot  = (string) get_post_meta( $post_id, '_vl_ad_slot', true );
+		$label = isset( $slots[ $slot ] ) ? $slots[ $slot ] . ' (' . $slot . ')' : $slot;
+		echo '<span class="vl-ad-slot-val" data-slot="' . esc_attr( $slot ) . '">' . esc_html( $label ) . '</span>';
+	}
+	if ( 'vl_size' === $column ) {
+		$dims = function_exists( 'vl_get_ad_dimensions' ) ? vl_get_ad_dimensions( $post_id ) : array( 'preset' => 'auto', 'label' => __( 'Auto / Responsive', 'vl-core' ) );
+		echo '<span class="vl-ad-size-val" data-size="' . esc_attr( $dims['preset'] ) . '">' . esc_html( $dims['label'] ) . '</span>';
 	}
 	if ( 'vl_enabled' === $column ) {
-		$enabled = get_post_meta( $post_id, '_vl_ad_enabled', true );
-		echo '1' === (string) $enabled ? esc_html__( 'Enabled', 'vl-core' ) : esc_html__( 'Disabled', 'vl-core' );
+		$enabled = '1' === (string) get_post_meta( $post_id, '_vl_ad_enabled', true );
+		$label   = $enabled ? __( 'Enabled', 'vl-core' ) : __( 'Disabled', 'vl-core' );
+		echo '<span class="vl-ad-status-val" data-enabled="' . ( $enabled ? '1' : '0' ) . '">' . esc_html( $label ) . '</span>';
 	}
 }
 add_action( 'manage_vl_ad_posts_custom_column', 'vl_ad_column_content', 10, 2 );

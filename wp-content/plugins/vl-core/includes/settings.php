@@ -37,10 +37,19 @@ function vl_default_homepage_settings() {
 		'contact_email'        => '',
 		'contact_whatsapp'     => '',
 		'contact_address'      => '',
-		'cod_note'             => 'Cash on Delivery available. Pay when your order arrives.',
-		'products_per_page'    => '12',
-		'ad_card_every'        => '4',
-		'currency_symbol'      => '₹',
+		'cod_note'                => 'Cash on Delivery available. Pay when your order arrives.',
+		'products_per_page'       => '12',
+		'ad_card_every'           => '4',
+		'ad_banner_height'        => '64',
+		'ad_banner_height_lg'     => '72',
+		'enable_ads'              => '1',
+		'enable_tracking_scripts' => '1',
+		'overlay_display_mode'    => 'multi',
+		'overlay_max_count'       => '4',
+		'overlay_trigger_mode'    => 'click',
+		'overlay_close_delay'     => '0',
+		'overlay_cooldown'        => '0',
+		'currency_symbol'         => '₹',
 		'head_scripts'         => '',
 		'body_scripts'         => '',
 	);
@@ -183,10 +192,22 @@ function vl_sanitize_homepage_settings( $input ) {
 			$output[ $key ] = vl_sanitize_tracking_code( wp_unslash( $input[ $key ] ) );
 		} elseif ( in_array( $key, array( 'footer_about', 'footer_support', 'footer_copyright', 'hero_text', 'newsletter_text', 'meta_description', 'cod_note', 'contact_address' ), true ) ) {
 			$output[ $key ] = sanitize_textarea_field( $input[ $key ] );
-		} elseif ( in_array( $key, array( 'show_topbar', 'show_catstrip' ), true ) ) {
+		} elseif ( in_array( $key, array( 'show_topbar', 'show_catstrip', 'enable_ads', 'enable_tracking_scripts' ), true ) ) {
 			$output[ $key ] = ( '1' === (string) $input[ $key ] ) ? '1' : '0';
 		} elseif ( in_array( $key, array( 'products_per_page', 'ad_card_every' ), true ) ) {
 			$output[ $key ] = (string) max( 1, absint( $input[ $key ] ) );
+		} elseif ( in_array( $key, array( 'ad_banner_height', 'ad_banner_height_lg' ), true ) ) {
+			$output[ $key ] = (string) min( 400, max( 40, absint( $input[ $key ] ) ) );
+		} elseif ( 'overlay_display_mode' === $key ) {
+			$output[ $key ] = in_array( $input[ $key ], array( 'multi', 'rotate' ), true ) ? $input[ $key ] : 'multi';
+		} elseif ( 'overlay_trigger_mode' === $key ) {
+			$output[ $key ] = in_array( $input[ $key ], array( 'click', 'load', 'both' ), true ) ? $input[ $key ] : 'click';
+		} elseif ( 'overlay_max_count' === $key ) {
+			$output[ $key ] = (string) min( 6, max( 1, absint( $input[ $key ] ) ) );
+		} elseif ( 'overlay_close_delay' === $key ) {
+			$output[ $key ] = (string) min( 15, max( 0, absint( $input[ $key ] ) ) );
+		} elseif ( 'overlay_cooldown' === $key ) {
+			$output[ $key ] = (string) min( 600, max( 0, absint( $input[ $key ] ) ) );
 		} else {
 			$output[ $key ] = sanitize_text_field( $input[ $key ] );
 		}
@@ -203,6 +224,12 @@ function vl_sanitize_homepage_settings( $input ) {
 	if ( isset( $_POST['vl_flags_page'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
 		$output['show_topbar']   = isset( $input['show_topbar'] ) ? '1' : '0';
 		$output['show_catstrip'] = isset( $input['show_catstrip'] ) ? '1' : '0';
+	}
+	if ( isset( $_POST['vl_shop_flags_page'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$output['enable_ads'] = isset( $input['enable_ads'] ) ? '1' : '0';
+	}
+	if ( isset( $_POST['vl_tracking_flags_page'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$output['enable_tracking_scripts'] = isset( $input['enable_tracking_scripts'] ) ? '1' : '0';
 	}
 
 	return wp_parse_args( $output, $defaults );
@@ -228,15 +255,56 @@ function vl_sanitize_tracking_code( $code ) {
 }
 
 /**
+ * Strip ad-network scripts (AdSense/Auto Ads, DoubleClick, Adsterra, Monetag, PropellerAds)
+ * from tracking snippets while preserving analytics/verification tags.
+ *
+ * @param string $html Raw HTML snippets.
+ * @return string
+ */
+function vl_strip_ad_network_scripts( $html ) {
+	$html = (string) $html;
+	if ( '' === trim( $html ) ) {
+		return '';
+	}
+	$pattern = '/<(script|ins|noscript)\b[^>]*>[\s\S]*?(?:googlesyndication\.com|adsbygoogle|doubleclick\.net|adsterra|monetag|propellerads)[\s\S]*?<\/\1>/i';
+	$clean   = preg_replace( $pattern, '', $html );
+	$clean   = preg_replace( '/<script\b[^>]*(?:googlesyndication\.com|adsbygoogle|doubleclick\.net|adsterra|monetag|propellerads)[^>]*>\s*<\/script>/i', '', (string) $clean );
+	return trim( (string) $clean );
+}
+
+/**
  * Print head tracking tags.
  */
 function vl_output_head_scripts() {
-	$settings = vl_get_homepage_settings();
-	if ( empty( $settings['head_scripts'] ) ) {
+	$settings  = vl_get_homepage_settings();
+	$banner_h  = isset( $settings['ad_banner_height'] ) ? absint( $settings['ad_banner_height'] ) : 64;
+	$banner_lg = isset( $settings['ad_banner_height_lg'] ) ? absint( $settings['ad_banner_height_lg'] ) : 72;
+
+	if ( ( $banner_h && 64 !== $banner_h ) || ( $banner_lg && 72 !== $banner_lg ) ) {
+		$banner_h  = min( 400, max( 40, $banner_h ? $banner_h : 64 ) );
+		$banner_lg = min( 400, max( 40, $banner_lg ? $banner_lg : 72 ) );
+		printf(
+			"<style id=\"vl-ad-size-vars\">:root{--vl-ad-banner-h:%dpx;--vl-ad-banner-h-lg:%dpx;}</style>\n",
+			$banner_h, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			$banner_lg // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		);
+	}
+
+	if ( '1' !== (string) $settings['enable_tracking_scripts'] ) {
+		return;
+	}
+	$head = isset( $settings['head_scripts'] ) ? (string) $settings['head_scripts'] : '';
+	if ( '' === trim( $head ) ) {
+		return;
+	}
+	if ( function_exists( 'vl_is_ad_free_page' ) && vl_is_ad_free_page( 'head_scripts' ) ) {
+		$head = vl_strip_ad_network_scripts( $head );
+	}
+	if ( '' === trim( $head ) ) {
 		return;
 	}
 	echo "\n<!-- VL tracking head -->\n";
-	echo $settings['head_scripts'] . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+	echo $head . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 }
 add_action( 'wp_head', 'vl_output_head_scripts', 99 );
 
@@ -245,11 +313,21 @@ add_action( 'wp_head', 'vl_output_head_scripts', 99 );
  */
 function vl_output_body_scripts() {
 	$settings = vl_get_homepage_settings();
-	if ( empty( $settings['body_scripts'] ) ) {
+	if ( '1' !== (string) $settings['enable_tracking_scripts'] ) {
+		return;
+	}
+	$body = isset( $settings['body_scripts'] ) ? (string) $settings['body_scripts'] : '';
+	if ( '' === trim( $body ) ) {
+		return;
+	}
+	if ( function_exists( 'vl_is_ad_free_page' ) && vl_is_ad_free_page( 'body_scripts' ) ) {
+		$body = vl_strip_ad_network_scripts( $body );
+	}
+	if ( '' === trim( $body ) ) {
 		return;
 	}
 	echo "\n<!-- VL tracking body -->\n";
-	echo $settings['body_scripts'] . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+	echo $body . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 }
 add_action( 'wp_footer', 'vl_output_body_scripts', 99 );
 
@@ -480,7 +558,18 @@ function vl_render_settings_tracking() {
 	<p class="description"><?php esc_html_e( 'Sitewide scripts only. Google Auto Ads / AdSense account code goes in Head tags. Manual banner units go under Advertisements with a slot tag.', 'vl-core' ); ?></p>
 	<form method="post" action="options.php">
 		<?php settings_fields( 'vl_settings_group' ); ?>
+		<input type="hidden" name="vl_tracking_flags_page" value="1">
 		<table class="form-table" role="presentation">
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Tracking & Auto Ads status', 'vl-core' ); ?></th>
+				<td>
+					<label>
+						<input type="checkbox" name="vl_homepage_settings[enable_tracking_scripts]" value="1" <?php checked( $settings['enable_tracking_scripts'], '1' ); ?>>
+						<strong><?php esc_html_e( 'Run Head & Body scripts on live website', 'vl-core' ); ?></strong>
+					</label>
+					<p class="description"><?php esc_html_e( 'Uncheck to hide/pause AdSense Auto Ads and tracking code without deleting your saved snippets below.', 'vl-core' ); ?></p>
+				</td>
+			</tr>
 			<tr>
 				<th scope="row"><label for="head_scripts"><?php esc_html_e( 'Head tags (Auto Ads / AdSense / GA4)', 'vl-core' ); ?></label></th>
 				<td>
@@ -528,7 +617,18 @@ function vl_render_settings_shop() {
 	<p class="description"><?php esc_html_e( 'COD note, currency, product list size, and ad-card spacing.', 'vl-core' ); ?></p>
 	<form method="post" action="options.php">
 		<?php settings_fields( 'vl_settings_group' ); ?>
+		<input type="hidden" name="vl_shop_flags_page" value="1">
 		<table class="form-table" role="presentation">
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Show slot & grid ads', 'vl-core' ); ?></th>
+				<td>
+					<label>
+						<input type="checkbox" name="vl_homepage_settings[enable_ads]" value="1" <?php checked( $settings['enable_ads'], '1' ); ?>>
+						<strong><?php esc_html_e( 'Enable advertisements across website', 'vl-core' ); ?></strong>
+					</label>
+					<p class="description"><?php esc_html_e( 'Uncheck to hide all banner slots and product-grid ad cards without deleting them.', 'vl-core' ); ?></p>
+				</td>
+			</tr>
 			<tr>
 				<th scope="row"><label for="cod_note"><?php esc_html_e( 'COD note (product page)', 'vl-core' ); ?></label></th>
 				<td><textarea class="large-text" rows="2" id="cod_note" name="vl_homepage_settings[cod_note]"><?php echo esc_textarea( $settings['cod_note'] ); ?></textarea></td>
@@ -546,6 +646,65 @@ function vl_render_settings_shop() {
 				<td>
 					<input class="small-text" type="number" min="2" max="12" id="ad_card_every" name="vl_homepage_settings[ad_card_every]" value="<?php echo esc_attr( $settings['ad_card_every'] ); ?>">
 					<p class="description"><?php esc_html_e( 'Uses Advertisements with slot tag: between_products', 'vl-core' ); ?></p>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="ad_banner_height"><?php esc_html_e( 'Default Auto banner height (px)', 'vl-core' ); ?></label></th>
+				<td>
+					<input class="small-text" type="number" min="40" max="400" id="ad_banner_height" name="vl_homepage_settings[ad_banner_height]" value="<?php echo esc_attr( $settings['ad_banner_height'] ); ?>">
+					<p class="description"><?php esc_html_e( 'Height for Auto/Responsive ads in below_nav & between_paragraphs (default 64 px).', 'vl-core' ); ?></p>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="ad_banner_height_lg"><?php esc_html_e( 'Large Auto banner height (px)', 'vl-core' ); ?></label></th>
+				<td>
+					<input class="small-text" type="number" min="40" max="400" id="ad_banner_height_lg" name="vl_homepage_settings[ad_banner_height_lg]" value="<?php echo esc_attr( $settings['ad_banner_height_lg'] ); ?>">
+					<p class="description"><?php esc_html_e( 'Height for Auto/Responsive ads in header, hero, category, related & footer slots (default 72 px).', 'vl-core' ); ?></p>
+				</td>
+			</tr>
+		</table>
+
+		<h2 id="vl-overlay-ad-settings" style="margin-top:24px;"><?php esc_html_e( 'Auto Vignette, H5 Interstitial & H5 Rewarded Ads', 'vl-core' ); ?></h2>
+		<p class="description"><?php esc_html_e( 'Controls ads published with slot tags vignette, interstitial, or rewarded when users click products, categories, or guides.', 'vl-core' ); ?></p>
+		<table class="form-table" role="presentation">
+			<tr>
+				<th scope="row"><label for="overlay_display_mode"><?php esc_html_e( 'Multi-ad display mode', 'vl-core' ); ?></label></th>
+				<td>
+					<select id="overlay_display_mode" name="vl_homepage_settings[overlay_display_mode]">
+						<option value="multi" <?php selected( $settings['overlay_display_mode'], 'multi' ); ?>><?php esc_html_e( 'Multi — show multiple active overlay ads together', 'vl-core' ); ?></option>
+						<option value="rotate" <?php selected( $settings['overlay_display_mode'], 'rotate' ); ?>><?php esc_html_e( 'Rotate — show one ad per click and cycle across clicks', 'vl-core' ); ?></option>
+					</select>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="overlay_max_count"><?php esc_html_e( 'Max ads in popup (Multi mode)', 'vl-core' ); ?></label></th>
+				<td>
+					<input class="small-text" type="number" min="1" max="6" id="overlay_max_count" name="vl_homepage_settings[overlay_max_count]" value="<?php echo esc_attr( $settings['overlay_max_count'] ); ?>">
+					<p class="description"><?php esc_html_e( '1 to 6 ads displayed together inside the click overlay (default 4).', 'vl-core' ); ?></p>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="overlay_trigger_mode"><?php esc_html_e( 'Trigger mode', 'vl-core' ); ?></label></th>
+				<td>
+					<select id="overlay_trigger_mode" name="vl_homepage_settings[overlay_trigger_mode]">
+						<option value="click" <?php selected( $settings['overlay_trigger_mode'], 'click' ); ?>><?php esc_html_e( 'On item click (products, categories, guides)', 'vl-core' ); ?></option>
+						<option value="load" <?php selected( $settings['overlay_trigger_mode'], 'load' ); ?>><?php esc_html_e( 'On page load', 'vl-core' ); ?></option>
+						<option value="both" <?php selected( $settings['overlay_trigger_mode'], 'both' ); ?>><?php esc_html_e( 'Both (page load + item click)', 'vl-core' ); ?></option>
+					</select>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="overlay_close_delay"><?php esc_html_e( 'Close / Rewarded delay (seconds)', 'vl-core' ); ?></label></th>
+				<td>
+					<input class="small-text" type="number" min="0" max="15" id="overlay_close_delay" name="vl_homepage_settings[overlay_close_delay]" value="<?php echo esc_attr( $settings['overlay_close_delay'] ); ?>">
+					<p class="description"><?php esc_html_e( '0 = instant close. 1–15s = countdown before Close/Continue unlocks (also acts as fallback timer for Rewarded HTML ads).', 'vl-core' ); ?></p>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="overlay_cooldown"><?php esc_html_e( 'Repeat cooldown (seconds)', 'vl-core' ); ?></label></th>
+				<td>
+					<input class="small-text" type="number" min="0" max="600" id="overlay_cooldown" name="vl_homepage_settings[overlay_cooldown]" value="<?php echo esc_attr( $settings['overlay_cooldown'] ); ?>">
+					<p class="description"><?php esc_html_e( '0 = show on every eligible item click; or wait N seconds before showing again.', 'vl-core' ); ?></p>
 				</td>
 			</tr>
 		</table>
@@ -673,6 +832,15 @@ function vl_shop_pre_get_posts( $query ) {
 	if ( $query->is_tax( 'product_category' ) || $query->is_post_type_archive( 'fashion_product' ) ) {
 		$settings = vl_get_homepage_settings();
 		$query->set( 'posts_per_page', max( 4, absint( $settings['products_per_page'] ) ) );
+	}
+	if ( ( $query->is_tax( 'product_category' ) || $query->is_post_type_archive( 'fashion_product' ) || $query->is_search() ) && function_exists( 'vl_visible_products_meta_query' ) ) {
+		$existing = $query->get( 'meta_query' );
+		$hidden   = vl_visible_products_meta_query();
+		if ( ! empty( $existing ) && is_array( $existing ) ) {
+			$query->set( 'meta_query', array( 'relation' => 'AND', $existing, $hidden ) );
+		} else {
+			$query->set( 'meta_query', array( $hidden ) );
+		}
 	}
 }
 add_action( 'pre_get_posts', 'vl_shop_pre_get_posts' );

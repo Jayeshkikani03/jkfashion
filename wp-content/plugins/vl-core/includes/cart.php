@@ -856,6 +856,17 @@ function vl_ensure_cart_pages() {
 		}
 	}
 
+	update_option( 'vl_cart_pages_seeded', 1 );
 	return $ids;
 }
-add_action( 'init', 'vl_ensure_cart_pages', 30 );
+
+/**
+ * Create Cart / Checkout / Thanks pages once on first boot.
+ */
+function vl_maybe_ensure_cart_pages() {
+	if ( get_option( 'vl_cart_pages_seeded' ) ) {
+		return;
+	}
+	vl_ensure_cart_pages();
+}
+add_action( 'init', 'vl_maybe_ensure_cart_pages', 30 );

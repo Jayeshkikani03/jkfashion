@@ -628,4 +628,417 @@
         });
     });
   }
+
+  // Collapse empty or unfilled ad units / wrappers so zero blank space remains.
+  function initAdSlotCleanup() {
+    var containers = document.querySelectorAll(".vl-ad__unit, .vl-ad-card");
+    if (!containers.length) return;
+
+    function isUnitVisible(unit) {
+      var adsbygoogle = unit.querySelector("ins.adsbygoogle");
+      if (adsbygoogle && adsbygoogle.getAttribute("data-ad-status") === "unfilled") {
+        return false;
+      }
+
+      var media = unit.querySelectorAll("img, video, iframe, a, .vl-ad-banner, .vl-ad-fill");
+      for (var i = 0; i < media.length; i++) {
+        var el = media[i];
+        if (el.tagName === "IFRAME") {
+          var rect = el.getBoundingClientRect();
+          if (rect.height > 2 || rect.width > 2) return true;
+        } else {
+          return true;
+        }
+      }
+
+      // Check non-script text content or rendered non-ins children.
+      var clone = unit.cloneNode(true);
+      clone.querySelectorAll("script, style, noscript, ins.adsbygoogle").forEach(function (n) {
+        n.remove();
+      });
+      if (clone.textContent && clone.textContent.trim().length > 0) {
+        return true;
+      }
+
+      // If an <ins class="adsbygoogle"> has rendered children/height, keep it visible.
+      if (adsbygoogle && adsbygoogle.getAttribute("data-ad-status") === "filled") {
+        return true;
+      }
+      if (adsbygoogle && adsbygoogle.children.length > 0 && adsbygoogle.getBoundingClientRect().height > 2) {
+        return true;
+      }
+
+      return false;
+    }
+
+    function hasPendingScript(unit) {
+      var adsbygoogle = unit.querySelector("ins.adsbygoogle");
+      if (adsbygoogle && adsbygoogle.getAttribute("data-ad-status") === "unfilled") {
+        return false;
+      }
+      return !!(unit.querySelector("script, ins.adsbygoogle"));
+    }
+
+    function syncParentAd(unit) {
+      var parentAd = unit.closest(".vl-ad");
+      if (!parentAd) return;
+      var units = parentAd.querySelectorAll(".vl-ad__unit");
+      var anyOpen = false;
+      units.forEach(function (u) {
+        if (!u.classList.contains("vl-ad__unit--collapsed")) {
+          anyOpen = true;
+        }
+      });
+      parentAd.classList.toggle("vl-ad--collapsed", !anyOpen);
+    }
+
+    function evaluateUnit(unit, forceCollapsePending) {
+      var isCard = unit.classList.contains("vl-ad-card");
+      var collapsedClass = isCard ? "vl-ad-card--collapsed" : "vl-ad__unit--collapsed";
+
+      if (isUnitVisible(unit)) {
+        if (unit.classList.contains(collapsedClass)) {
+          unit.classList.remove(collapsedClass);
+          syncParentAd(unit);
+        }
+        return;
+      }
+
+      if (forceCollapsePending || !hasPendingScript(unit)) {
+        if (!unit.classList.contains(collapsedClass)) {
+          unit.classList.add(collapsedClass);
+          syncParentAd(unit);
+        }
+      }
+    }
+
+    function evaluateAll(forceCollapsePending) {
+      containers.forEach(function (unit) {
+        evaluateUnit(unit, forceCollapsePending);
+      });
+    }
+
+    evaluateAll(false);
+    setTimeout(function () { evaluateAll(false); }, 400);
+    setTimeout(function () { evaluateAll(false); }, 1500);
+    setTimeout(function () { evaluateAll(true); }, 3500);
+
+    if (typeof MutationObserver !== "undefined") {
+      containers.forEach(function (unit) {
+        var timer = null;
+        var observer = new MutationObserver(function () {
+          if (timer) return;
+          timer = setTimeout(function () {
+            timer = null;
+            evaluateUnit(unit, false);
+          }, 120);
+        });
+        observer.observe(unit, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ["data-ad-status", "style"],
+        });
+      });
+    }
+  }
+  initAdSlotCleanup();
+
+  // Auto Vignette, H5 Interstitial & H5 Rewarded item-click overlay ads.
+  function initOverlayAds() {
+    if (typeof window.vlOverlayAds === "undefined" || !window.vlOverlayAds || !Array.isArray(window.vlOverlayAds.items)) {
+      return;
+    }
+
+    var cfg = window.vlOverlayAds;
+    var modal = document.getElementById("vl-vignette-modal");
+    var grid = document.getElementById("vl-vignette-grid");
+    if (!modal || !grid) return;
+
+    var closeBtns = modal.querySelectorAll("[data-vl-overlay-close]");
+    var continueBtn = modal.querySelector("[data-vl-overlay-continue]");
+    var eyebrowEl = modal.querySelector("[data-vl-overlay-eyebrow]");
+
+    var pendingUrl = null;
+    var countdownTimer = null;
+    var canClose = true;
+
+    function isMobileViewport() {
+      return window.innerWidth <= 980;
+    }
+
+    function getActiveItems() {
+      var mob = isMobileViewport();
+      return cfg.items.filter(function (item) {
+        return mob ? !!item.mobile : !!item.desktop;
+      });
+    }
+
+    var activeItems = getActiveItems();
+    if (!activeItems.length) return;
+
+    if (typeof window.adConfig === "function") {
+      try {
+        window.adConfig({ preloadAdBreaks: "on" });
+      } catch (err) {}
+    }
+
+    function pickItems() {
+      activeItems = getActiveItems();
+      if (!activeItems.length) return [];
+      if (cfg.displayMode === "rotate") {
+        var idx = 0;
+        try {
+          idx = parseInt(sessionStorage.getItem("vl_overlay_idx") || "0", 10) || 0;
+          sessionStorage.setItem("vl_overlay_idx", String((idx + 1) % activeItems.length));
+        } catch (err) {}
+        return [activeItems[idx % activeItems.length]];
+      }
+      var maxCount = Math.min(6, Math.max(1, parseInt(cfg.maxCount, 10) || 4));
+      return activeItems.slice(0, maxCount);
+    }
+
+    function inCooldown() {
+      var cd = parseInt(cfg.cooldown, 10) || 0;
+      if (cd <= 0) return false;
+      try {
+        var last = parseInt(sessionStorage.getItem("vl_overlay_last_ts") || "0", 10) || 0;
+        return Date.now() - last < cd * 1000;
+      } catch (err) {
+        return false;
+      }
+    }
+
+    function markShown() {
+      try {
+        sessionStorage.setItem("vl_overlay_last_ts", String(Date.now()));
+      } catch (err) {}
+    }
+
+    function runItemScripts(container) {
+      var scripts = container.querySelectorAll("script");
+      scripts.forEach(function (oldScript) {
+        var src = oldScript.getAttribute("src");
+        if (src && src.indexOf("adsbygoogle.js") !== -1 && typeof window.adsbygoogle !== "undefined") {
+          oldScript.remove();
+          return;
+        }
+        var s = document.createElement("script");
+        Array.prototype.slice.call(oldScript.attributes).forEach(function (attr) {
+          s.setAttribute(attr.name, attr.value);
+        });
+        if (!src) {
+          s.textContent = oldScript.textContent;
+        }
+        oldScript.parentNode.replaceChild(s, oldScript);
+      });
+      var insList = container.querySelectorAll("ins.adsbygoogle");
+      if (insList.length && typeof window.adsbygoogle !== "undefined") {
+        insList.forEach(function () {
+          try {
+            (window.adsbygoogle = window.adsbygoogle || []).push({});
+          } catch (err) {}
+        });
+      }
+    }
+
+    function finishNavigation(url) {
+      if (countdownTimer) {
+        clearInterval(countdownTimer);
+        countdownTimer = null;
+      }
+      modal.hidden = true;
+      modal.setAttribute("aria-hidden", "true");
+      document.body.classList.remove("vl-modal-open");
+      grid.innerHTML = "";
+      var dest = url || pendingUrl;
+      pendingUrl = null;
+      if (dest) {
+        window.location.href = dest;
+      }
+    }
+
+    function openHtmlModal(selected, targetUrl) {
+      pendingUrl = targetUrl || null;
+      grid.innerHTML = "";
+      grid.classList.toggle("vl-vignette-modal__grid--multi", selected.length > 1);
+
+      var hasRewarded = false;
+      selected.forEach(function (item) {
+        if (item.slot === "rewarded") hasRewarded = true;
+        var card = document.createElement("div");
+        card.className = "vl-vignette-modal__item" + (item.sized ? " vl-vignette-modal__item--sized" : "");
+        if (item.style) {
+          card.setAttribute("style", item.style);
+        }
+        card.innerHTML = item.html;
+        grid.appendChild(card);
+        runItemScripts(card);
+      });
+
+      if (eyebrowEl) {
+        eyebrowEl.textContent = hasRewarded
+          ? ((cfg.i18n && cfg.i18n.reward) || "Sponsored Reward")
+          : ((cfg.i18n && cfg.i18n.ad) || "Sponsored");
+      }
+
+      modal.hidden = false;
+      modal.setAttribute("aria-hidden", "false");
+      document.body.classList.add("vl-modal-open");
+      markShown();
+
+      var delay = Math.min(15, Math.max(0, parseInt(cfg.closeDelay, 10) || 0));
+      if (countdownTimer) clearInterval(countdownTimer);
+
+      function setLocked(secondsLeft) {
+        canClose = secondsLeft <= 0;
+        closeBtns.forEach(function (b) {
+          if (b.tagName === "BUTTON") b.disabled = !canClose;
+        });
+        if (continueBtn) {
+          continueBtn.disabled = !canClose;
+          if (secondsLeft > 0) {
+            var tpl = (cfg.i18n && cfg.i18n.wait) || "Continue in %ds…";
+            continueBtn.textContent = tpl.replace("%d", String(secondsLeft));
+          } else {
+            continueBtn.textContent = (cfg.i18n && cfg.i18n.continue) || "Continue";
+          }
+        }
+      }
+
+      if (delay > 0) {
+        var remaining = delay;
+        setLocked(remaining);
+        countdownTimer = setInterval(function () {
+          remaining -= 1;
+          setLocked(remaining);
+          if (remaining <= 0) {
+            clearInterval(countdownTimer);
+            countdownTimer = null;
+          }
+        }, 1000);
+      } else {
+        setLocked(0);
+      }
+    }
+
+    function showOverlay(targetUrl) {
+      if (inCooldown()) {
+        if (targetUrl) window.location.href = targetUrl;
+        return;
+      }
+      var selected = pickItems();
+      if (!selected.length) {
+        if (targetUrl) window.location.href = targetUrl;
+        return;
+      }
+
+      var h5Item = selected.find(function (it) { return it.hasH5; });
+      if (h5Item && typeof window.adBreak === "function") {
+        var handled = false;
+        try {
+          window.adBreak({
+            type: h5Item.slot === "rewarded" ? "reward" : "next",
+            name: "vl-item-click",
+            beforeReward: function (showAdFn) {
+              if (typeof showAdFn === "function") showAdFn();
+            },
+            adViewed: function () {
+              handled = true;
+              markShown();
+            },
+            adDismissed: function () {
+              handled = true;
+              markShown();
+            },
+            adBreakDone: function (info) {
+              var ok = info && (info.breakStatus === "viewed" || info.breakStatus === "dismissed");
+              if (handled || ok) {
+                markShown();
+                if (targetUrl) window.location.href = targetUrl;
+              } else {
+                openHtmlModal(selected, targetUrl);
+              }
+            },
+          });
+          return;
+        } catch (err) {}
+      }
+
+      openHtmlModal(selected, targetUrl);
+    }
+
+    closeBtns.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        if (!canClose) return;
+        finishNavigation(pendingUrl);
+      });
+    });
+
+    if (continueBtn) {
+      continueBtn.addEventListener("click", function () {
+        if (!canClose) return;
+        finishNavigation(pendingUrl);
+      });
+    }
+
+    document.addEventListener("keyup", function (e) {
+      if (e.key === "Escape" && !modal.hidden && canClose) {
+        finishNavigation(pendingUrl);
+      }
+    });
+
+    var lockedPaths = [
+      "/wp-admin",
+      "/privacy-policy",
+      "/terms-and-conditions",
+      "/cookie-policy",
+      "/return-and-refund-policy",
+      "/disclosure-policy",
+      "/disclaimer",
+      "/faqs",
+      "/shipping-info",
+      "/about",
+      "/contact",
+    ];
+
+    function isExcludedHref(href) {
+      if (!href) return true;
+      var low = href.toLowerCase();
+      if (low.indexOf("#") === 0 || low.indexOf("javascript:") === 0 || low.indexOf("mailto:") === 0 || low.indexOf("tel:") === 0) {
+        return true;
+      }
+      for (var i = 0; i < lockedPaths.length; i++) {
+        if (low.indexOf(lockedPaths[i]) !== -1) return true;
+      }
+      return false;
+    }
+
+    if (cfg.triggerMode === "click" || cfg.triggerMode === "both") {
+      document.addEventListener("click", function (e) {
+        if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+          return;
+        }
+        if (e.target.closest(".vl-ad, .vl-ad-card, #vl-vignette-modal, [data-vl-add-cart], .vl-cart__form, .vl-cod__form")) {
+          return;
+        }
+        var link = e.target.closest(".vl-product-card a[href], .vl-guide-card a[href], .vl-category-card[href], .vl-catstrip a[href]");
+        if (!link) return;
+        if (link.target === "_blank" || link.hasAttribute("download")) return;
+        var href = link.getAttribute("href") || "";
+        if (isExcludedHref(href)) return;
+
+        if (!getActiveItems().length || inCooldown()) return;
+        e.preventDefault();
+        showOverlay(link.href);
+      });
+    }
+
+    if (cfg.triggerMode === "load" || cfg.triggerMode === "both") {
+      setTimeout(function () {
+        showOverlay(null);
+      }, 600);
+    }
+  }
+  initOverlayAds();
 })();

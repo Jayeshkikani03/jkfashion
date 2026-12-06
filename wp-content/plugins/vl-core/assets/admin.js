@@ -96,6 +96,90 @@
     $("#vl-gallery-preview").empty();
   });
 
+  // Toggle custom WxH inputs in Advertisements metabox.
+  function toggleCustomAdSize() {
+    var $select = $("#vl_ad_size");
+    var $custom = $("#vl-ad-custom-size");
+    if (!$select.length || !$custom.length) return;
+    if ($select.val() === "custom") {
+      $custom.show();
+    } else {
+      $custom.hide();
+    }
+  }
+  $(document).on("change", "#vl_ad_size", toggleCustomAdSize);
+  $(toggleCustomAdSize);
+
+  // Populate Quick Edit fields for Products and Advertisements.
+  if (typeof inlineEditPost !== "undefined") {
+    var origPostEdit = inlineEditPost.edit;
+    inlineEditPost.edit = function (id) {
+      origPostEdit.apply(this, arguments);
+      var postId = 0;
+      if (typeof id === "object") {
+        postId = parseInt(this.getId(id), 10);
+      } else {
+        postId = parseInt(id, 10);
+      }
+      if (!postId) return;
+
+      var $row = $("#post-" + postId);
+      var $editRow = $("#edit-" + postId);
+
+      // Product visibility checkbox.
+      var $prodVis = $row.find(".vl-prod-vis-val");
+      if ($prodVis.length) {
+        $editRow
+          .find('input[name="vl_hide_from_catalog"]')
+          .prop("checked", $prodVis.attr("data-hidden") === "1");
+      }
+
+      // Ad fields (enabled, slot, size).
+      var $adStatus = $row.find(".vl-ad-status-val");
+      if ($adStatus.length) {
+        $editRow
+          .find('input[name="vl_ad_enabled"]')
+          .prop("checked", $adStatus.attr("data-enabled") === "1");
+      }
+      var $adSlot = $row.find(".vl-ad-slot-val");
+      if ($adSlot.length) {
+        $editRow
+          .find('select[name="vl_ad_slot"]')
+          .val($adSlot.attr("data-slot") || "header_top");
+      }
+      var $adSize = $row.find(".vl-ad-size-val");
+      if ($adSize.length) {
+        $editRow
+          .find('select[name="vl_ad_size"]')
+          .val($adSize.attr("data-size") || "auto");
+      }
+    };
+  }
+
+  // Populate Quick Edit checkbox for Product Categories.
+  if (typeof inlineEditTax !== "undefined") {
+    var origTaxEdit = inlineEditTax.edit;
+    inlineEditTax.edit = function (id) {
+      origTaxEdit.apply(this, arguments);
+      var tagId = 0;
+      if (typeof id === "object") {
+        tagId = parseInt(this.getId(id), 10);
+      } else {
+        tagId = parseInt(id, 10);
+      }
+      if (!tagId) return;
+
+      var $row = $("#tag-" + tagId);
+      var $editRow = $("#edit-" + tagId);
+      var $vis = $row.find(".vl-cat-vis-val");
+      if ($vis.length) {
+        $editRow
+          .find('input[name="vl_hide_from_menu"]')
+          .prop("checked", $vis.attr("data-hidden") === "1");
+      }
+    };
+  }
+
   // Background catalog import — continues on any wp-admin page (no meta-refresh).
   if (
     typeof vlImportRunner !== "undefined" &&

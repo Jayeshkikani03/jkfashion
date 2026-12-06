@@ -111,6 +111,9 @@ while ( have_posts() ) :
 					'posts_per_page' => 4,
 					'post__not_in'   => array( get_the_ID() ),
 				);
+				if ( function_exists( 'vl_visible_products_meta_query' ) ) {
+					$related_args['meta_query'] = array( vl_visible_products_meta_query() );
+				}
 				if ( $terms && ! is_wp_error( $terms ) ) {
 					$related_args['tax_query'] = array(
 						array(

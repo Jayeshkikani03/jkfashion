@@ -40,6 +40,7 @@ function vl_render_product_details_metabox( $post ) {
 	$is_trending  = vl_get_product_meta( $post->ID, '_vl_is_trending', '0' );
 	$is_luxury    = vl_get_product_meta( $post->ID, '_vl_is_luxury', '0' );
 	$is_on_sale   = vl_get_product_meta( $post->ID, '_vl_is_on_sale', '0' );
+	$hide_catalog = vl_get_product_meta( $post->ID, '_vl_hide_from_catalog', '0' );
 
 	$gallery_ids = array_filter( array_map( 'absint', explode( ',', (string) $gallery ) ) );
 	$thumb_id    = (int) get_post_thumbnail_id( $post->ID );
@@ -140,6 +141,15 @@ function vl_render_product_details_metabox( $post ) {
 			<label class="vl-check"><input type="checkbox" name="vl_is_luxury" value="1" <?php checked( $is_luxury, '1' ); ?>> <?php esc_html_e( 'Luxury', 'vl-core' ); ?></label>
 			<label class="vl-check"><input type="checkbox" name="vl_is_on_sale" value="1" <?php checked( $is_on_sale, '1' ); ?>> <?php esc_html_e( 'On Sale', 'vl-core' ); ?></label>
 		</div>
+
+		<div class="vl-admin-section">
+			<h3><?php esc_html_e( '7. Visibility (Direct URL only)', 'vl-core' ); ?></h3>
+			<label class="vl-check">
+				<input type="checkbox" name="vl_hide_from_catalog" value="1" <?php checked( $hide_catalog, '1' ); ?>>
+				<strong><?php esc_html_e( 'Hide from Shop, Homepage, Categories & Search', 'vl-core' ); ?></strong>
+			</label>
+			<p class="description" style="margin-top:4px;"><?php esc_html_e( 'If checked, this product will not show in menus/listings, but customers can still open and buy it via its direct URL.', 'vl-core' ); ?></p>
+		</div>
 	</div>
 	<?php
 }
@@ -201,7 +211,7 @@ function vl_save_product_meta( $post_id ) {
 	$gallery = preg_replace( '/[^0-9,\s]/', '', $gallery );
 	update_post_meta( $post_id, '_vl_gallery_ids', $gallery );
 
-	$flags = array( 'vl_is_featured', 'vl_is_new', 'vl_is_trending', 'vl_is_luxury', 'vl_is_on_sale' );
+	$flags = array( 'vl_is_featured', 'vl_is_new', 'vl_is_trending', 'vl_is_luxury', 'vl_is_on_sale', 'vl_hide_from_catalog' );
 	foreach ( $flags as $flag ) {
 		$value = isset( $_POST[ $flag ] ) ? '1' : '0';
 		update_post_meta( $post_id, '_' . $flag, $value );
@@ -264,3 +274,148 @@ function vl_get_product_gallery_urls( $post_id ) {
 
 	return $urls;
 }
+
+/**
+ * Render Quick Edit checkbox for Product catalog visibility.
+ *
+ * @param string $column_name Column name.
+ * @param string $post_type   Post type.
+ */
+function vl_product_quick_edit_box( $column_name, $post_type ) {
+	if ( 'vl_visibility' !== $column_name || 'fashion_product' !== $post_type ) {
+		return;
+	}
+	?>
+	<fieldset class="inline-edit-col-right">
+		<div class="inline-edit-col">
+			<label class="alignleft">
+				<input type="checkbox" name="vl_hide_from_catalog" value="1">
+				<span class="checkbox-title"><?php esc_html_e( 'Hide from Shop, Homepage, Categories & Search (URL only)', 'vl-core' ); ?></span>
+			</label>
+		</div>
+	</fieldset>
+	<?php
+}
+add_action( 'quick_edit_custom_box', 'vl_product_quick_edit_box', 10, 2 );
+
+/**
+ * Render Bulk Edit dropdown for Product catalog visibility.
+ *
+ * @param string $column_name Column name.
+ * @param string $post_type   Post type.
+ */
+function vl_product_bulk_edit_box( $column_name, $post_type ) {
+	if ( 'vl_visibility' !== $column_name || 'fashion_product' !== $post_type ) {
+		return;
+	}
+	?>
+	<fieldset class="inline-edit-col-right">
+		<div class="inline-edit-col">
+			<label>
+				<span class="title"><?php esc_html_e( 'Visibility', 'vl-core' ); ?></span>
+				<select name="vl_bulk_hide_from_catalog">
+					<option value=""><?php esc_html_e( '— No Change —', 'vl-core' ); ?></option>
+					<option value="0"><?php esc_html_e( 'Visible in catalog', 'vl-core' ); ?></option>
+					<option value="1"><?php esc_html_e( 'Hidden (URL only)', 'vl-core' ); ?></option>
+				</select>
+			</label>
+		</div>
+	</fieldset>
+	<?php
+}
+add_action( 'bulk_edit_custom_box', 'vl_product_bulk_edit_box', 10, 2 );
+
+/**
+ * Save product visibility from Quick Edit and Bulk Edit.
+ *
+ * @param int $post_id Post ID.
+ */
+function vl_save_product_inline_and_bulk( $post_id ) {
+	if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
+		return;
+	}
+	if ( ! current_user_can( 'edit_post', $post_id ) ) {
+		return;
+	}
+
+	// Quick Edit (AJAX inline-save).
+	if ( isset( $_POST['action'], $_POST['_inline_edit'] )
+		&& 'inline-save' === $_POST['action']
+		&& wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_inline_edit'] ) ), 'inlineeditnonce' ) ) {
+		$hide = isset( $_POST['vl_hide_from_catalog'] ) ? '1' : '0';
+		update_post_meta( $post_id, '_vl_hide_from_catalog', $hide );
+		return;
+	}
+
+	// Bulk Edit (GET edit.php?bulk_edit=Update).
+	if ( isset( $_REQUEST['bulk_edit'], $_REQUEST['_wpnonce'], $_REQUEST['vl_bulk_hide_from_catalog'] )
+		&& wp_verify_nonce( sanitize_text_field( wp_unslash( $_REQUEST['_wpnonce'] ) ), 'bulk-posts' ) ) {
+		$val = sanitize_text_field( wp_unslash( $_REQUEST['vl_bulk_hide_from_catalog'] ) );
+		if ( '0' === $val || '1' === $val ) {
+			update_post_meta( $post_id, '_vl_hide_from_catalog', $val );
+		}
+	}
+}
+add_action( 'save_post_fashion_product', 'vl_save_product_inline_and_bulk', 20 );
+
+/**
+ * Add 1-click Bulk Actions for Product visibility.
+ *
+ * @param array $actions Existing actions.
+ * @return array
+ */
+function vl_product_bulk_actions( $actions ) {
+	$actions['vl_hide_catalog'] = __( 'Hide from catalog (URL only)', 'vl-core' );
+	$actions['vl_show_catalog'] = __( 'Show in catalog', 'vl-core' );
+	return $actions;
+}
+add_filter( 'bulk_actions-edit-fashion_product', 'vl_product_bulk_actions' );
+
+/**
+ * Handle 1-click Bulk Actions for Product visibility.
+ *
+ * @param string $redirect_to Redirect URL.
+ * @param string $doaction    Action key.
+ * @param int[]  $post_ids    Post IDs.
+ * @return string
+ */
+function vl_handle_product_bulk_actions( $redirect_to, $doaction, $post_ids ) {
+	if ( ! in_array( $doaction, array( 'vl_hide_catalog', 'vl_show_catalog' ), true ) ) {
+		return $redirect_to;
+	}
+	$hide    = ( 'vl_hide_catalog' === $doaction ) ? '1' : '0';
+	$updated = 0;
+	foreach ( (array) $post_ids as $pid ) {
+		$pid = absint( $pid );
+		if ( $pid && current_user_can( 'edit_post', $pid ) ) {
+			update_post_meta( $pid, '_vl_hide_from_catalog', $hide );
+			$updated++;
+		}
+	}
+	return add_query_arg(
+		array(
+			'vl_prod_vis'   => $hide,
+			'vl_prod_count' => $updated,
+		),
+		$redirect_to
+	);
+}
+add_filter( 'handle_bulk_actions-edit-fashion_product', 'vl_handle_product_bulk_actions', 10, 3 );
+
+/**
+ * Admin notice after product bulk visibility update.
+ */
+function vl_product_bulk_notice() {
+	if ( ! isset( $_GET['vl_prod_vis'], $_GET['vl_prod_count'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return;
+	}
+	$count = absint( $_GET['vl_prod_count'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$hide  = '1' === sanitize_text_field( wp_unslash( $_GET['vl_prod_vis'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$msg   = $hide
+		/* translators: %d: product count */
+		? sprintf( _n( '%d product hidden from catalog (direct URL still works).', '%d products hidden from catalog (direct URLs still work).', $count, 'vl-core' ), $count )
+		/* translators: %d: product count */
+		: sprintf( _n( '%d product restored to catalog.', '%d products restored to catalog.', $count, 'vl-core' ), $count );
+	echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( $msg ) . '</p></div>';
+}
+add_action( 'admin_notices', 'vl_product_bulk_notice' );

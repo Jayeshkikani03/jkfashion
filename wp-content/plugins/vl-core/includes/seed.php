@@ -72,8 +72,17 @@ function vl_ensure_default_guides( $force = false ) {
 	$topics  = array();
 
 	foreach ( vl_default_guide_posts() as $article ) {
-		$exists = get_page_by_title( $article['title'], OBJECT, 'fashion_article' );
-		if ( $exists ) {
+		$existing_ids = get_posts(
+			array(
+				'post_type'      => 'fashion_article',
+				'post_status'    => 'any',
+				'title'          => $article['title'],
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				'no_found_rows'  => true,
+			)
+		);
+		if ( ! empty( $existing_ids ) ) {
 			continue;
 		}
 
@@ -117,11 +126,7 @@ function vl_ensure_default_guides( $force = false ) {
  */
 function vl_maybe_seed_default_guides() {
 	if ( get_option( 'vl_guides_seeded' ) ) {
-		$counts  = wp_count_posts( 'fashion_article' );
-		$publish = isset( $counts->publish ) ? (int) $counts->publish : 0;
-		if ( $publish > 0 ) {
-			return;
-		}
+		return;
 	}
 	vl_ensure_default_guides( false );
 }
