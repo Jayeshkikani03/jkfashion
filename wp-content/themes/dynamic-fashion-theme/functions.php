@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'DFT_VERSION', '2.0.2' );
+define( 'DFT_VERSION', '2.0.5' );
 define( 'DFT_DIR', get_template_directory() );
 define( 'DFT_URI', get_template_directory_uri() );
 

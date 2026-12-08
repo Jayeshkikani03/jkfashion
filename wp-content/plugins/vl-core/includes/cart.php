@@ -650,7 +650,7 @@ function vl_render_checkout_page() {
 		</div>
 
 		<?php if ( $coupon && ! empty( $coupon['show'] ) ) : ?>
-			<div class="vl-offer-banner" role="status">
+			<div class="vl-offer-banner" data-vl-review-banner role="status">
 				<div class="vl-offer-banner__copy">
 					<span class="vl-offer-banner__eyebrow"><?php esc_html_e( 'Unlocked — order ₹99+', 'vl-core' ); ?></span>
 					<strong class="vl-offer-banner__title"><?php esc_html_e( 'Your exclusive next-look coupon', 'vl-core' ); ?></strong>
@@ -662,7 +662,7 @@ function vl_render_checkout_page() {
 				</div>
 			</div>
 		<?php else : ?>
-			<div class="vl-offer-banner vl-offer-banner--locked" role="status">
+			<div class="vl-offer-banner vl-offer-banner--locked" data-vl-review-banner role="status">
 				<div class="vl-offer-banner__copy">
 					<span class="vl-offer-banner__eyebrow"><?php esc_html_e( 'Almost there', 'vl-core' ); ?></span>
 					<strong class="vl-offer-banner__title"><?php esc_html_e( 'Add more to unlock a coupon', 'vl-core' ); ?></strong>
@@ -680,34 +680,33 @@ function vl_render_checkout_page() {
 			</div>
 		<?php endif; ?>
 
-		<div class="vl-checkout__grid">
-			<aside class="vl-checkout__summary">
-				<h2><?php esc_html_e( 'Order summary', 'vl-core' ); ?></h2>
-				<ul class="vl-checkout__items">
-					<?php foreach ( $lines as $line ) : ?>
-						<li>
-							<span class="vl-checkout__item-name"><?php echo esc_html( $line['title'] ); ?> × <?php echo esc_html( (string) $line['qty'] ); ?></span>
-							<span><?php echo esc_html( vl_format_price( $line['line_total'] ) ); ?></span>
-						</li>
-					<?php endforeach; ?>
-				</ul>
-				<div class="vl-checkout__total">
-					<span><?php esc_html_e( 'Total (COD)', 'vl-core' ); ?></span>
-					<strong><?php echo esc_html( vl_format_price( $cart_total ) ); ?></strong>
-				</div>
-				<?php if ( $coupon && ! empty( $coupon['show'] ) ) : ?>
-					<div class="vl-checkout__perk">
-						<span class="vl-checkout__perk-label"><?php esc_html_e( 'Included perk', 'vl-core' ); ?></span>
-						<strong><?php echo esc_html( $coupon['code'] ); ?></strong>
-						<p><?php esc_html_e( 'Shown again on the thank-you page after you place this COD order.', 'vl-core' ); ?></p>
+		<div class="vl-buy" data-vl-buy>
+			<div class="vl-buy__card vl-buy__product">
+				<?php foreach ( $lines as $line ) : ?>
+					<div class="vl-buy__line">
+						<span class="vl-buy__thumb">
+							<?php if ( ! empty( $line['thumb'] ) ) : ?>
+								<img src="<?php echo esc_url( $line['thumb'] ); ?>" alt="" loading="lazy">
+							<?php endif; ?>
+						</span>
+						<div class="vl-buy__line-copy">
+							<strong><?php echo esc_html( $line['title'] ); ?></strong>
+							<span><?php echo esc_html( sprintf( /* translators: %d: quantity */ __( 'Qty: %d', 'vl-core' ), (int) $line['qty'] ) ); ?></span>
+							<b><?php echo esc_html( vl_format_price( $line['line_total'] ) ); ?></b>
+						</div>
 					</div>
-				<?php endif; ?>
-				<a class="vl-checkout__edit" href="<?php echo esc_url( vl_get_cart_url() ); ?>"><?php esc_html_e( 'Edit cart', 'vl-core' ); ?></a>
-			</aside>
-
-			<div class="vl-checkout__form-wrap">
-				<?php vl_render_cod_checkout_form(); ?>
+				<?php endforeach; ?>
 			</div>
+
+			<div class="vl-buy__card vl-buy__prices">
+				<h2><?php esc_html_e( 'Price details', 'vl-core' ); ?></h2>
+				<div><span><?php esc_html_e( 'Total product price', 'vl-core' ); ?></span><span><?php echo esc_html( vl_format_price( $cart_total ) ); ?></span></div>
+				<div><span><?php esc_html_e( 'Delivery charges', 'vl-core' ); ?></span><span class="is-free"><?php esc_html_e( 'FREE', 'vl-core' ); ?></span></div>
+				<div class="is-total"><span><?php esc_html_e( 'Order total', 'vl-core' ); ?></span><strong><?php echo esc_html( vl_format_price( $cart_total ) ); ?></strong></div>
+				<a class="vl-checkout__edit" href="<?php echo esc_url( vl_get_cart_url() ); ?>"><?php esc_html_e( 'Edit cart', 'vl-core' ); ?></a>
+			</div>
+
+			<?php vl_render_cod_checkout_form(); ?>
 		</div>
 	</div>
 	<?php
@@ -719,56 +718,115 @@ function vl_render_checkout_page() {
 function vl_render_cod_checkout_form() {
 	?>
 	<div class="vl-cod vl-cod--checkout" id="vl-cod-box">
-		<div class="vl-cod__head">
-			<strong><?php esc_html_e( 'Delivery details', 'vl-core' ); ?></strong>
-			<span><?php esc_html_e( 'Place order — pay Cash on Delivery.', 'vl-core' ); ?></span>
-		</div>
 		<form class="vl-cod__form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-vl-checkout-form novalidate>
 			<input type="hidden" name="action" value="vl_cod_order">
 			<input type="hidden" name="from_cart" value="1">
 			<?php wp_nonce_field( 'vl_cod_order', 'vl_cod_nonce' ); ?>
-			<p class="vl-field" data-vl-field="customer_name">
-				<label for="vl_cod_name"><?php esc_html_e( 'Full name *', 'vl-core' ); ?></label>
-				<input type="text" id="vl_cod_name" name="customer_name" required autocomplete="name" maxlength="60" placeholder="<?php esc_attr_e( 'e.g. Alex Morgan', 'vl-core' ); ?>" aria-describedby="vl_cod_name_hint" data-vl-mask="name">
-				<span class="vl-field__hint" id="vl_cod_name_hint"><?php esc_html_e( 'Letters in any language. Spaces, dots and hyphens are fine.', 'vl-core' ); ?></span>
-				<span class="vl-field__error" hidden></span>
-			</p>
-			<p class="vl-field" data-vl-field="customer_phone">
-				<label for="vl_cod_phone"><?php esc_html_e( 'Mobile number *', 'vl-core' ); ?></label>
-				<input type="tel" id="vl_cod_phone" name="customer_phone" required autocomplete="tel" inputmode="tel" maxlength="20" placeholder="<?php esc_attr_e( '+91 9876543210', 'vl-core' ); ?>" aria-describedby="vl_cod_phone_hint" data-vl-mask="phone">
-				<span class="vl-field__hint" id="vl_cod_phone_hint"><?php esc_html_e( '8 to 15 digits. Add the country code, such as +91, +1 or +44.', 'vl-core' ); ?></span>
-				<span class="vl-field__error" hidden></span>
-			</p>
-			<p class="vl-field" data-vl-field="customer_address">
-				<label for="vl_cod_address"><?php esc_html_e( 'Delivery address *', 'vl-core' ); ?></label>
-				<textarea id="vl_cod_address" name="customer_address" rows="3" required maxlength="300" placeholder="<?php esc_attr_e( 'House no., street, area, landmark', 'vl-core' ); ?>" aria-describedby="vl_cod_address_hint" data-vl-mask="address"></textarea>
-				<span class="vl-field__hint" id="vl_cod_address_hint"><?php esc_html_e( 'House number, street, area and a landmark.', 'vl-core' ); ?></span>
-				<span class="vl-field__error" hidden></span>
-			</p>
-			<div class="vl-cod__row">
-				<p class="vl-field" data-vl-field="customer_city">
-					<label for="vl_cod_city"><?php esc_html_e( 'City *', 'vl-core' ); ?></label>
-					<input type="text" id="vl_cod_city" name="customer_city" required autocomplete="address-level2" maxlength="40" placeholder="<?php esc_attr_e( 'City', 'vl-core' ); ?>" data-vl-mask="city">
+
+			<section class="vl-buy__step is-active" data-vl-step="review">
+				<p class="vl-buy__lead"><?php esc_html_e( 'Review the total, then continue. Each detail opens on its own page.', 'vl-core' ); ?></p>
+			</section>
+
+			<section class="vl-buy__step" data-vl-step="name" hidden>
+				<h2><?php esc_html_e( 'Contact details', 'vl-core' ); ?></h2>
+				<p class="vl-field" data-vl-field="customer_name">
+					<label for="vl_cod_name"><?php esc_html_e( 'Full name *', 'vl-core' ); ?></label>
+					<input type="text" id="vl_cod_name" name="customer_name" required autocomplete="name" maxlength="60" placeholder="<?php esc_attr_e( 'Enter full name', 'vl-core' ); ?>" data-vl-mask="name">
 					<span class="vl-field__error" hidden></span>
 				</p>
+				<p class="vl-buy__note"><?php esc_html_e( 'Enter the name exactly as it should appear for delivery.', 'vl-core' ); ?></p>
+			</section>
+
+			<section class="vl-buy__step" data-vl-step="phone" hidden>
+				<h2><?php esc_html_e( 'Mobile number', 'vl-core' ); ?></h2>
+				<p class="vl-field" data-vl-field="customer_phone">
+					<label for="vl_cod_phone"><?php esc_html_e( 'Phone number *', 'vl-core' ); ?></label>
+					<input type="tel" id="vl_cod_phone" name="customer_phone" required autocomplete="tel" inputmode="tel" maxlength="20" placeholder="<?php esc_attr_e( '+91 9876543210', 'vl-core' ); ?>" data-vl-mask="phone">
+					<span class="vl-field__error" hidden></span>
+				</p>
+			</section>
+
+			<section class="vl-buy__step" data-vl-step="pin" hidden>
+				<h2><?php esc_html_e( 'Delivery pincode', 'vl-core' ); ?></h2>
 				<p class="vl-field" data-vl-field="customer_pincode">
-					<label for="vl_cod_pin"><?php esc_html_e( 'Postal code *', 'vl-core' ); ?></label>
+					<label for="vl_cod_pin"><?php esc_html_e( 'Pincode / postal code *', 'vl-core' ); ?></label>
 					<input type="text" id="vl_cod_pin" name="customer_pincode" required autocomplete="postal-code" maxlength="10" placeholder="<?php esc_attr_e( 'Postal code', 'vl-core' ); ?>" data-vl-mask="pincode">
 					<span class="vl-field__error" hidden></span>
 				</p>
-			</div>
-			<p class="vl-field" data-vl-field="customer_state">
-				<label for="vl_cod_state"><?php esc_html_e( 'State / region *', 'vl-core' ); ?></label>
-				<input type="text" id="vl_cod_state" name="customer_state" required autocomplete="address-level1" maxlength="40" placeholder="<?php esc_attr_e( 'State or region', 'vl-core' ); ?>" data-vl-mask="state">
-				<span class="vl-field__error" hidden></span>
-			</p>
-			<p class="vl-field" data-vl-field="customer_note">
-				<label for="vl_cod_note"><?php esc_html_e( 'Note (optional)', 'vl-core' ); ?></label>
-				<input type="text" id="vl_cod_note" name="customer_note" maxlength="200" placeholder="<?php esc_attr_e( 'Size / colour preference', 'vl-core' ); ?>">
-				<span class="vl-field__error" hidden></span>
-			</p>
-			<button type="submit" class="vl-btn vl-btn--primary vl-cod__submit"><?php esc_html_e( 'Place COD order', 'vl-core' ); ?></button>
+			</section>
+
+			<section class="vl-buy__step" data-vl-step="city" hidden>
+				<h2><?php esc_html_e( 'Enter city details', 'vl-core' ); ?></h2>
+				<p class="vl-field" data-vl-field="customer_city">
+					<label for="vl_cod_city"><?php esc_html_e( 'City / district / town *', 'vl-core' ); ?></label>
+					<input type="text" id="vl_cod_city" name="customer_city" required autocomplete="address-level2" maxlength="40" placeholder="<?php esc_attr_e( 'e.g. Mumbai, Bangalore', 'vl-core' ); ?>" data-vl-mask="city">
+					<span class="vl-field__error" hidden></span>
+				</p>
+				<p class="vl-buy__note"><?php esc_html_e( 'Accurate city details help us assign the nearest delivery hub.', 'vl-core' ); ?></p>
+			</section>
+
+			<section class="vl-buy__step" data-vl-step="state" hidden>
+				<h2><?php esc_html_e( 'Select state', 'vl-core' ); ?></h2>
+				<p class="vl-field" data-vl-field="customer_state">
+					<label for="vl_cod_state"><?php esc_html_e( 'State / region *', 'vl-core' ); ?></label>
+					<input type="text" id="vl_cod_state" name="customer_state" required autocomplete="address-level1" maxlength="40" placeholder="<?php esc_attr_e( 'State or region', 'vl-core' ); ?>" data-vl-mask="state">
+					<span class="vl-field__error" hidden></span>
+				</p>
+			</section>
+
+			<section class="vl-buy__step" data-vl-step="address" hidden>
+				<h2><?php esc_html_e( 'Add delivery address', 'vl-core' ); ?></h2>
+				<p class="vl-field" data-vl-field="customer_house">
+					<label for="vl_cod_house"><?php esc_html_e( 'House no. / building name *', 'vl-core' ); ?></label>
+					<input type="text" id="vl_cod_house" name="customer_house" required maxlength="120" placeholder="<?php esc_attr_e( 'e.g. Flat 101, Shanti Heights', 'vl-core' ); ?>" autocomplete="address-line1">
+					<span class="vl-field__error" hidden></span>
+				</p>
+				<p class="vl-field" data-vl-field="customer_road">
+					<label for="vl_cod_road"><?php esc_html_e( 'Road name / area / colony *', 'vl-core' ); ?></label>
+					<input type="text" id="vl_cod_road" name="customer_road" required maxlength="160" placeholder="<?php esc_attr_e( 'e.g. MG Road, Near City Center', 'vl-core' ); ?>" autocomplete="address-line2">
+					<span class="vl-field__error" hidden></span>
+				</p>
+				<textarea id="vl_cod_address" name="customer_address" hidden data-vl-address-store></textarea>
+				<p class="vl-field" data-vl-field="customer_note">
+					<label for="vl_cod_note"><?php esc_html_e( 'Note (optional)', 'vl-core' ); ?></label>
+					<input type="text" id="vl_cod_note" name="customer_note" maxlength="200" placeholder="<?php esc_attr_e( 'Size / colour preference', 'vl-core' ); ?>">
+					<span class="vl-field__error" hidden></span>
+				</p>
+				<p class="vl-buy__note"><?php esc_html_e( 'Check the address so delivery is not delayed.', 'vl-core' ); ?></p>
+			</section>
+
+			<section class="vl-buy__step" data-vl-step="pay" hidden>
+				<h2><?php esc_html_e( 'Payment method', 'vl-core' ); ?></h2>
+				<label class="vl-buy__pay">
+					<input type="radio" name="vl_pay" value="COD" checked>
+					<span>
+						<strong><?php esc_html_e( 'Cash on Delivery', 'vl-core' ); ?></strong>
+						<em><?php esc_html_e( 'Pay when the order arrives.', 'vl-core' ); ?></em>
+					</span>
+				</label>
+			</section>
+
 			<p class="vl-cod__msg" role="alert" hidden></p>
+
+			<div class="vl-buy__ad">
+				<?php
+				if ( function_exists( 'vl_render_ad' ) ) {
+					vl_render_ad( 'before_footer', array( 'wrap_container' => false ) );
+				}
+				?>
+			</div>
+
+			<div class="vl-buy__bar">
+				<div class="vl-buy__bar-total">
+					<span data-vl-bar-label><?php esc_html_e( 'Total', 'vl-core' ); ?></span>
+					<strong><?php echo esc_html( function_exists( 'vl_format_price' ) ? vl_format_price( vl_cart_total() ) : '' ); ?></strong>
+				</div>
+				<div class="vl-buy__bar-actions">
+					<button type="button" class="vl-btn vl-btn--ghost" data-vl-step-back hidden><?php esc_html_e( 'Back', 'vl-core' ); ?></button>
+					<button type="button" class="vl-btn vl-btn--primary" data-vl-step-next><?php esc_html_e( 'Continue', 'vl-core' ); ?></button>
+					<button type="submit" class="vl-btn vl-btn--primary vl-cod__submit" data-vl-step-place hidden><?php esc_html_e( 'Place order', 'vl-core' ); ?></button>
+				</div>
+			</div>
 		</form>
 	</div>
 	<?php

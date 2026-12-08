@@ -21,7 +21,11 @@ $privacy_url   = function_exists( 'get_privacy_policy_url' ) ? get_privacy_polic
 ?>
 </main>
 
-<?php dft_render_ad( 'before_footer' ); ?>
+<?php
+if ( ! is_page( 'checkout' ) ) {
+	dft_render_ad( 'before_footer' );
+}
+?>
 
 <footer class="site-footer">
 	<div class="vl-container">

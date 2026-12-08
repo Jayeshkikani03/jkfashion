@@ -86,16 +86,16 @@ while ( have_posts() ) :
 					echo vl_get_product_price_html( get_the_ID() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 				}
 				?>
-
-				<div class="vl-hero__actions" style="margin-top:1rem;">
-					<button class="vl-btn vl-btn--dark" type="button" onclick="if(navigator.share){navigator.share({title:document.title,url:window.location.href});}else{navigator.clipboard.writeText(window.location.href);alert('Link copied');}">
-						<?php esc_html_e( 'Share', 'dynamic-fashion' ); ?>
-					</button>
-				</div>
 			</div>
 		</article>
 
 		<?php dft_render_ad( 'before_related' ); ?>
+
+		<div class="vl-product-share">
+			<button class="vl-btn vl-btn--dark" type="button" onclick="if(navigator.share){navigator.share({title:document.title,url:window.location.href});}else{navigator.clipboard.writeText(window.location.href);alert('Link copied');}">
+				<?php esc_html_e( 'Share', 'dynamic-fashion' ); ?>
+			</button>
+		</div>
 
 		<section class="vl-section" style="padding-bottom:0;">
 			<div class="vl-section__head">

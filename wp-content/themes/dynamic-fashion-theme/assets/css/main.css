@@ -1043,6 +1043,102 @@ a:hover { color: var(--vl-accent-deep); }
   background: #fffdf9;
 }
 
+.vl-buy {
+  display: grid;
+  gap: 0.85rem;
+  max-width: 720px;
+  margin: 0 auto 4.5rem;
+}
+.vl-buy__card,
+.vl-buy__step,
+.vl-buy__pay {
+  background: #fff;
+  border: 1px solid #eadfcd;
+  border-radius: 16px;
+}
+.vl-buy__card { padding: 1rem 1.05rem; }
+.vl-buy__line {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 0.85rem;
+  align-items: center;
+}
+.vl-buy__line + .vl-buy__line {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid #f0e6d8;
+}
+.vl-buy__thumb {
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #f6f1ea;
+}
+.vl-buy__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.vl-buy__line-copy { display: grid; gap: 0.15rem; }
+.vl-buy__line-copy strong { font-size: 0.98rem; line-height: 1.35; }
+.vl-buy__line-copy span,
+.vl-buy__line-copy b { font-size: 0.88rem; }
+.vl-buy__prices h2 { margin: 0 0 0.75rem; font-size: 1.05rem; }
+.vl-buy__prices > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.35rem 0;
+  font-size: 0.92rem;
+}
+.vl-buy__prices .is-free { color: #1f7a4d; font-weight: 700; }
+.vl-buy__prices .is-total {
+  margin-top: 0.35rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid #eadfcd;
+  font-weight: 700;
+}
+.vl-buy.is-ready [data-vl-step] { display: none; }
+.vl-buy.is-ready [data-vl-step].is-active { display: block; }
+.vl-buy.is-ready [data-vl-step-next][hidden],
+.vl-buy.is-ready [data-vl-step-place][hidden],
+.vl-buy.is-ready [data-vl-step-back][hidden] { display: none; }
+.vl-buy__step { padding: 1rem 1.05rem 0.4rem; }
+.vl-buy__step h2 { margin: 0 0 0.85rem; font-size: 1.15rem; }
+.vl-buy__lead,
+.vl-buy__note {
+  margin: 0 0 0.85rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 12px;
+  background: #f7f1e8;
+  color: #3b4553;
+  font-size: 0.88rem;
+}
+.vl-buy__pay {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.9rem 1rem;
+}
+.vl-buy__pay span { display: grid; }
+.vl-buy__pay em { font-style: normal; color: #1f7a4d; font-size: 0.86rem; }
+.vl-buy__ad .vl-ad { margin: 0; }
+.vl-buy__bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 0 0.15rem;
+  background: linear-gradient(180deg, rgba(255,253,249,0), #fffdf9 28%);
+}
+.vl-buy__bar-total { display: grid; line-height: 1.2; }
+.vl-buy__bar-total span { font-size: 0.78rem; color: var(--vl-muted); }
+.vl-buy__bar-total strong { font-size: 1.15rem; }
+.vl-buy__bar-actions { display: flex; gap: 0.5rem; }
+.vl-buy__bar .vl-btn { min-width: 9.5rem; }
+.vl-buy:not(.is-ready) [data-vl-step-next],
+.vl-buy:not(.is-ready) [data-vl-step-back] { display: none; }
+
 .vl-checkout__grid {
   display: grid;
   grid-template-columns: 0.9fr 1.1fr;
@@ -1100,6 +1196,7 @@ a:hover { color: var(--vl-accent-deep); }
   color: var(--vl-accent-deep);
 }
 
+.vl-offer-banner[hidden] { display: none; }
 .vl-offer-banner {
   display: flex;
   align-items: center;
@@ -1681,6 +1778,12 @@ a:hover { color: var(--vl-accent-deep); }
 .vl-ad--before_footer .vl-ad__unit,
 .vl-ad--footer .vl-ad__unit {
   min-height: var(--vl-ad-banner-h-lg);
+}
+
+.vl-product-share {
+  display: flex;
+  justify-content: center;
+  margin: 0.35rem 0 1.5rem;
 }
 
 .vl-ad--sidebar .vl-ad__unit {
