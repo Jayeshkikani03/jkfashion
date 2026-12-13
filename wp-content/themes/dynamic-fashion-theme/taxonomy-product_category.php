@@ -40,62 +40,33 @@ $count = 0;
 <div class="vl-container" style="padding-top:1.5rem;padding-bottom:2.5rem;">
 	<?php dft_render_ad( 'before_category' ); ?>
 
-	<div class="vl-layout">
-		<div>
-			<?php if ( $products->have_posts() ) : ?>
-				<div class="vl-product-grid">
-					<?php
-					while ( $products->have_posts() ) :
-						$products->the_post();
-						$count++;
-						dft_render_product_and_maybe_ad( $count, 4 );
-					endwhile;
-					?>
-				</div>
-
-				<div class="vl-pagination">
-					<?php
-					echo paginate_links( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-						array(
-							'total'   => $products->max_num_pages,
-							'current' => $paged,
-						)
-					);
-					?>
-				</div>
-				<?php
-				wp_reset_postdata();
-			else :
-				?>
-				<div class="vl-empty"><?php esc_html_e( 'No products in this collection yet.', 'dynamic-fashion' ); ?></div>
-			<?php endif; ?>
+	<?php if ( $products->have_posts() ) : ?>
+		<div class="vl-product-grid">
+			<?php
+			while ( $products->have_posts() ) :
+				$products->the_post();
+				$count++;
+				dft_render_product_and_maybe_ad( $count, 4 );
+			endwhile;
+			?>
 		</div>
 
-		<aside>
-			<?php dft_render_ad( 'sidebar' ); ?>
-			<div class="vl-surface-card" style="padding:1rem;margin-top:1rem;">
-				<h3 style="margin-top:0;font-family:var(--vl-font-display);"><?php esc_html_e( 'Collections', 'dynamic-fashion' ); ?></h3>
-				<ul class="vl-footer-nav">
-					<?php
-					$all_terms = get_terms(
-						array(
-							'taxonomy'   => 'product_category',
-							'hide_empty' => false,
-						)
-					);
-					if ( ! is_wp_error( $all_terms ) ) {
-						foreach ( $all_terms as $item ) {
-							if ( '1' === (string) get_term_meta( $item->term_id, '_vl_hide_from_menu', true ) ) {
-								continue;
-							}
-							echo '<li><a href="' . esc_url( get_term_link( $item ) ) . '">' . esc_html( $item->name ) . '</a></li>';
-						}
-					}
-					?>
-				</ul>
-			</div>
-		</aside>
-	</div>
+		<div class="vl-pagination">
+			<?php
+			echo paginate_links( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				array(
+					'total'   => $products->max_num_pages,
+					'current' => $paged,
+				)
+			);
+			?>
+		</div>
+		<?php
+		wp_reset_postdata();
+	else :
+		?>
+		<div class="vl-empty"><?php esc_html_e( 'No products in this collection yet.', 'dynamic-fashion' ); ?></div>
+	<?php endif; ?>
 </div>
 
 <?php

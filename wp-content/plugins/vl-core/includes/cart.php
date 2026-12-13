@@ -145,13 +145,33 @@ function vl_clear_checkout_draft() {
  * Prevent edge/page caching on Cart, Checkout step pages, and Thanks pages.
  */
 function vl_nocache_shop_flow_pages() {
-	if ( function_exists( 'vl_is_shop_flow_page' ) && vl_is_shop_flow_page() && ! headers_sent() ) {
-		nocache_headers();
-		header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0' );
-		header( 'X-LiteSpeed-Cache-Control: no-cache' );
+	if ( function_exists( 'vl_is_shop_flow_page' ) && vl_is_shop_flow_page() ) {
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+		if ( ! headers_sent() ) {
+			nocache_headers();
+			header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0' );
+			header( 'Pragma: no-cache' );
+			header( 'X-LiteSpeed-Cache-Control: no-cache' );
+		}
 	}
 }
 add_action( 'template_redirect', 'vl_nocache_shop_flow_pages', 5 );
+
+/**
+ * Intercept per-step checkout form POSTs directly on the Checkout URL before rendering.
+ */
+function vl_maybe_handle_frontend_checkout_step() {
+	if ( ! isset( $_SERVER['REQUEST_METHOD'] ) || 'POST' !== strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) ) {
+		return;
+	}
+	if ( empty( $_POST['action'] ) || 'vl_checkout_step' !== sanitize_key( wp_unslash( $_POST['action'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		return;
+	}
+	vl_handle_checkout_step();
+}
+add_action( 'template_redirect', 'vl_maybe_handle_frontend_checkout_step', 6 );
 
 /**
  * Cart page URL.
@@ -852,6 +872,11 @@ function vl_render_checkout_page() {
 		<?php endif; ?>
 
 		<div class="vl-buy" data-vl-buy>
+			<?php
+			if ( function_exists( 'vl_render_ad' ) ) {
+				vl_render_ad( 'checkout_top', array( 'wrap_container' => false ) );
+			}
+			?>
 			<?php if ( 'review' === $current_step ) : ?>
 				<div class="vl-buy__card vl-buy__product">
 					<?php foreach ( $lines as $line ) : ?>
@@ -896,6 +921,11 @@ function vl_render_checkout_page() {
 			<?php endif; ?>
 
 			<?php vl_render_cod_checkout_form( $current_step, $steps, $step_keys, $step_index, $draft, $cart_total ); ?>
+			<?php
+			if ( function_exists( 'vl_render_ad' ) ) {
+				vl_render_ad( 'checkout_below_button', array( 'wrap_container' => false ) );
+			}
+			?>
 		</div>
 	</div>
 	<?php
@@ -1006,7 +1036,7 @@ function vl_render_cod_checkout_form( $current_step = 'review', $steps = array()
 				</div>
 			</form>
 		<?php else : ?>
-			<form class="vl-cod__form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-vl-step-form novalidate>
+			<form class="vl-cod__form" method="post" action="<?php echo esc_url( add_query_arg( 'step', $current_step, $checkout_url ) ); ?>" data-vl-step-form novalidate>
 				<input type="hidden" name="action" value="vl_checkout_step">
 				<input type="hidden" name="vl_step" value="<?php echo esc_attr( $current_step ); ?>">
 				<?php wp_nonce_field( 'vl_checkout_step', 'vl_step_nonce' ); ?>

@@ -59,6 +59,7 @@ while ( have_posts() ) :
 						<?php endforeach; ?>
 					</div>
 				<?php endif; ?>
+				<?php dft_render_ad( 'below_product_image' ); ?>
 			</div>
 
 			<div class="vl-product-summary">
@@ -74,6 +75,8 @@ while ( have_posts() ) :
 					}
 					?>
 				</div>
+
+				<?php dft_render_ad( 'below_product_title' ); ?>
 
 				<div class="entry-content" style="margin:1.25rem 0;">
 					<?php the_content(); ?>

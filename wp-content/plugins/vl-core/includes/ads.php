@@ -19,11 +19,14 @@ function vl_get_ad_slots() {
 		'header_top'         => __( 'Header top banner', 'vl-core' ),
 		'below_nav'          => __( 'Below navigation', 'vl-core' ),
 		'below_hero'         => __( 'Below hero banner', 'vl-core' ),
-		'before_category'    => __( 'Before category content', 'vl-core' ),
-		'between_products'   => __( 'Between product cards', 'vl-core' ),
-		'between_paragraphs' => __( 'Between article paragraphs', 'vl-core' ),
-		'sidebar'            => __( 'Sidebar advertisement', 'vl-core' ),
-		'before_related'     => __( 'Before related products', 'vl-core' ),
+		'before_category'     => __( 'Before category content', 'vl-core' ),
+		'between_products'    => __( 'Between product cards', 'vl-core' ),
+		'between_paragraphs'  => __( 'Between article paragraphs', 'vl-core' ),
+		'below_product_image' => __( 'Below product image (product page only)', 'vl-core' ),
+		'below_product_title' => __( 'Below product heading (product page only)', 'vl-core' ),
+		'before_related'      => __( 'Before related products', 'vl-core' ),
+		'checkout_top'        => __( 'Checkout — above product / order box', 'vl-core' ),
+		'checkout_below_button' => __( 'Checkout — below Continue / Pay button', 'vl-core' ),
 		'before_footer'      => __( 'Before footer', 'vl-core' ),
 		'vignette'           => __( 'Auto Vignette ad (item click overlay)', 'vl-core' ),
 		'interstitial'       => __( 'H5 Interstitial ad (click / entry overlay)', 'vl-core' ),
@@ -317,7 +320,7 @@ function vl_render_ad_metabox( $post ) {
 				</p>
 			</div>
 			<p class="description" style="margin:6px 0 0;">
-				<?php esc_html_e( 'Tip: Use Auto for responsive AdSense; 728×90 or 970×90 for desktop headers/before-footer; 320×50 or 320×100 for mobile banners; 300×250 or 300×600 for sidebar.', 'vl-core' ); ?>
+				<?php esc_html_e( 'Tip: Use Auto for responsive AdSense; 728×90 or 970×90 for desktop headers/before-footer; 320×50 or 320×100 for mobile banners.', 'vl-core' ); ?>
 			</p>
 		</div>
 
@@ -328,8 +331,11 @@ function vl_render_ad_metabox( $post ) {
 				<li><code>below_hero</code> — <?php esc_html_e( 'homepage under banner', 'vl-core' ); ?></li>
 				<li><code>before_category</code> — <?php esc_html_e( 'above product list', 'vl-core' ); ?></li>
 				<li><code>between_products</code> — <?php esc_html_e( 'ad card inside product grid', 'vl-core' ); ?></li>
-				<li><code>sidebar</code> — <?php esc_html_e( 'category sidebar', 'vl-core' ); ?></li>
+				<li><code>below_product_image</code> — <?php esc_html_e( 'product page right below product image', 'vl-core' ); ?></li>
+				<li><code>below_product_title</code> — <?php esc_html_e( 'product page right below product heading', 'vl-core' ); ?></li>
 				<li><code>before_related</code> — <?php esc_html_e( 'product page before related', 'vl-core' ); ?></li>
+				<li><code>checkout_top</code> — <?php esc_html_e( 'checkout page above product / order box', 'vl-core' ); ?></li>
+				<li><code>checkout_below_button</code> — <?php esc_html_e( 'checkout page below Continue / Pay button', 'vl-core' ); ?></li>
 				<li><code>before_footer</code> — <?php esc_html_e( 'above footer (bottom of page)', 'vl-core' ); ?></li>
 				<li><code>vignette</code> / <code>interstitial</code> / <code>rewarded</code> — <?php esc_html_e( 'Auto Vignette, H5 Interstitial & H5 Rewarded ads on item click', 'vl-core' ); ?> (<a href="<?php echo esc_url( admin_url( 'admin.php?page=vl-settings-shop#vl-overlay-ad-settings' ) ); ?>"><?php esc_html_e( 'Overlay settings', 'vl-core' ); ?></a>)</li>
 				<li><?php esc_html_e( 'Optional later:', 'vl-core' ); ?> <code>below_nav</code>, <code>between_paragraphs</code></li>
@@ -763,16 +769,6 @@ function vl_default_slot_ads() {
 				. '</a>',
 		),
 		array(
-			'title'    => 'Default: Sidebar',
-			'slot'     => 'sidebar',
-			'priority' => 10,
-			'html'     => '<a class="vl-ad-fill" href="' . esc_url( $sale ) . '" style="padding:1.25rem;text-align:center;background:linear-gradient(165deg,#1a2230,#b24a1b);color:#fff;justify-content:center;align-items:center;">'
-				. '<span style="display:block;font-size:0.7rem;letter-spacing:0.12em;text-transform:uppercase;opacity:0.8;font-weight:700;">Sponsored</span>'
-				. '<strong style="display:block;margin-top:0.6rem;font-size:1.2rem;font-family:Georgia,serif;">Sale picks</strong>'
-				. '<span style="display:block;margin-top:0.35rem;font-size:0.88rem;opacity:0.9;">Better prices, same polish</span>'
-				. '</a>',
-		),
-		array(
 			'title'    => 'Default: Before related',
 			'slot'     => 'before_related',
 			'priority' => 10,
@@ -816,7 +812,6 @@ function vl_default_seed_slots() {
 		'below_hero',
 		'before_category',
 		'between_products',
-		'sidebar',
 		'before_related',
 		'before_footer',
 	);
