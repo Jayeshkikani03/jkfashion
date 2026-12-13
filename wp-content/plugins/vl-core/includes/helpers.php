@@ -203,3 +203,23 @@ function vl_sanitize_ad_html( $html ) {
 
 	return wp_kses( $html, vl_allowed_ad_html() );
 }
+
+/**
+ * Render saved advertisement code on the frontend without breaking admin-saved scripts/styles for visitors.
+ *
+ * @param string       $html Raw saved ad HTML/script.
+ * @param WP_Post|null $ad   Optional ad post object.
+ * @return string
+ */
+function vl_render_ad_code( $html, $ad = null ) {
+	$html = (string) $html;
+
+	if ( $ad instanceof WP_Post ) {
+		$author_id = (int) $ad->post_author;
+		if ( 0 === $author_id || user_can( $author_id, 'manage_options' ) || user_can( $author_id, 'unfiltered_html' ) ) {
+			return $html;
+		}
+	}
+
+	return vl_sanitize_ad_html( $html );
+}

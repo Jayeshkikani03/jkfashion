@@ -25,7 +25,6 @@ function vl_get_ad_slots() {
 		'sidebar'            => __( 'Sidebar advertisement', 'vl-core' ),
 		'before_related'     => __( 'Before related products', 'vl-core' ),
 		'before_footer'      => __( 'Before footer', 'vl-core' ),
-		'footer'             => __( 'Footer advertisement', 'vl-core' ),
 		'vignette'           => __( 'Auto Vignette ad (item click overlay)', 'vl-core' ),
 		'interstitial'       => __( 'H5 Interstitial ad (click / entry overlay)', 'vl-core' ),
 		'rewarded'           => __( 'H5 Rewarded ad (rewarded click / timer)', 'vl-core' ),
@@ -318,7 +317,7 @@ function vl_render_ad_metabox( $post ) {
 				</p>
 			</div>
 			<p class="description" style="margin:6px 0 0;">
-				<?php esc_html_e( 'Tip: Use Auto for responsive AdSense; 728×90 or 970×90 for desktop headers/footers; 320×50 or 320×100 for mobile banners; 300×250 or 300×600 for sidebar.', 'vl-core' ); ?>
+				<?php esc_html_e( 'Tip: Use Auto for responsive AdSense; 728×90 or 970×90 for desktop headers/before-footer; 320×50 or 320×100 for mobile banners; 300×250 or 300×600 for sidebar.', 'vl-core' ); ?>
 			</p>
 		</div>
 
@@ -331,7 +330,7 @@ function vl_render_ad_metabox( $post ) {
 				<li><code>between_products</code> — <?php esc_html_e( 'ad card inside product grid', 'vl-core' ); ?></li>
 				<li><code>sidebar</code> — <?php esc_html_e( 'category sidebar', 'vl-core' ); ?></li>
 				<li><code>before_related</code> — <?php esc_html_e( 'product page before related', 'vl-core' ); ?></li>
-				<li><code>before_footer</code> / <code>footer</code> — <?php esc_html_e( 'bottom of page', 'vl-core' ); ?></li>
+				<li><code>before_footer</code> — <?php esc_html_e( 'above footer (bottom of page)', 'vl-core' ); ?></li>
 				<li><code>vignette</code> / <code>interstitial</code> / <code>rewarded</code> — <?php esc_html_e( 'Auto Vignette, H5 Interstitial & H5 Rewarded ads on item click', 'vl-core' ); ?> (<a href="<?php echo esc_url( admin_url( 'admin.php?page=vl-settings-shop#vl-overlay-ad-settings' ) ); ?>"><?php esc_html_e( 'Overlay settings', 'vl-core' ); ?></a>)</li>
 				<li><?php esc_html_e( 'Optional later:', 'vl-core' ); ?> <code>below_nav</code>, <code>between_paragraphs</code></li>
 			</ul>
@@ -623,7 +622,7 @@ function vl_render_ad( $slot, $args = array() ) {
 		$style_attr     = $size_attrs['style'] ? ' style="' . esc_attr( $size_attrs['style'] ) . '"' : '';
 
 		echo '<div class="' . esc_attr( implode( ' ', $device_classes ) ) . '"' . $style_attr . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-		echo vl_sanitize_ad_html( $unit['code'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sanitized via capability-aware helper.
+		echo function_exists( 'vl_render_ad_code' ) ? vl_render_ad_code( $unit['code'], $unit['ad'] ) : vl_sanitize_ad_html( $unit['code'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- admin-saved or sanitized HTML.
 		echo '</div>';
 	}
 
@@ -785,12 +784,6 @@ function vl_default_slot_ads() {
 			'priority' => 10,
 			'html'     => vl_default_banner_html( 'Sponsored', 'Still browsing?', 'Jump back into Sale & Offers', $sale, 'Shop sale', 'linear-gradient(90deg,#efe4d4,#f7f1e8)' ),
 		),
-		array(
-			'title'    => 'Default: Footer',
-			'slot'     => 'footer',
-			'priority' => 10,
-			'html'     => vl_default_banner_html( 'Sponsored', 'JK Fashion', 'Premium fashion discovery', $home, 'Home', 'linear-gradient(90deg,#1a2230,#2c3648)', '#fff' ),
-		),
 	);
 }
 
@@ -826,7 +819,6 @@ function vl_default_seed_slots() {
 		'sidebar',
 		'before_related',
 		'before_footer',
-		'footer',
 	);
 }
 
@@ -1138,7 +1130,7 @@ function vl_render_overlay_ads_modal() {
 				'sized'   => ! empty( $size_attrs['classes'] ),
 				'style'   => $size_attrs['style'],
 				'hasH5'   => ( false !== stripos( $code, 'adBreak' ) || false !== stripos( $code, 'adConfig' ) ),
-				'html'    => vl_sanitize_ad_html( $code ),
+				'html'    => function_exists( 'vl_render_ad_code' ) ? vl_render_ad_code( $code, $ad ) : vl_sanitize_ad_html( $code ),
 			);
 		}
 	}

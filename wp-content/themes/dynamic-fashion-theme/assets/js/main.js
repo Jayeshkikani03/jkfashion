@@ -517,27 +517,11 @@
     return errors;
   }
 
-  // COD checkout form (AJAX), one detail page at a time.
-  const codForm = document.querySelector("[data-vl-checkout-form], .vl-cod__form");
+  // Multi-page full-reload checkout: per-step form validates client-side then submits natively (302 full page reload),
+  // while final pay step places the COD order.
+  const codForm = document.querySelector("[data-vl-step-form], [data-vl-checkout-form], .vl-cod__form");
   if (codForm && typeof dftData !== "undefined") {
-    const buy = codForm.closest("[data-vl-buy]");
-    const stepEls = Array.prototype.slice.call(codForm.querySelectorAll("[data-vl-step]"));
-    const nextBtn = codForm.querySelector("[data-vl-step-next]");
-    const backBtn = codForm.querySelector("[data-vl-step-back]");
-    const placeBtn = codForm.querySelector("[data-vl-step-place]");
-    const barLabel = codForm.querySelector("[data-vl-bar-label]");
-    const reviewBanners = document.querySelectorAll("[data-vl-review-banner]");
-    const stepLabels = {
-      review: "Continue",
-      name: "Save & Continue",
-      phone: "Next Step",
-      pin: "Save & Continue",
-      city: "Next Step",
-      state: "Next Step",
-      address: "Save Address & Continue",
-      pay: "Place order"
-    };
-    let stepIndex = 0;
+    const isStepForm = codForm.hasAttribute("data-vl-step-form");
 
     function syncAddress() {
       const house = codForm.querySelector("[name='customer_house']");
@@ -548,81 +532,6 @@
       store.value = parts.join(", ");
     }
 
-    function invalidIn(stepEl) {
-      let first = null;
-      stepEl.querySelectorAll("[data-vl-field]").forEach(function (wrap) {
-        const key = wrap.getAttribute("data-vl-field");
-        const input = wrap.querySelector("input, textarea, select");
-        if (!key || !input) return;
-        const message = validateCheckoutField(key, input.value);
-        setFieldError(wrap, message);
-        if (message && !first) first = input;
-      });
-      return first;
-    }
-
-    function showStep(index, push) {
-      if (!stepEls.length) return;
-      stepIndex = Math.max(0, Math.min(index, stepEls.length - 1));
-      stepEls.forEach(function (el, n) {
-        const on = n === stepIndex;
-        el.classList.toggle("is-active", on);
-        el.hidden = !on;
-      });
-      const id = stepEls[stepIndex].getAttribute("data-vl-step");
-      const last = stepIndex === stepEls.length - 1;
-      if (nextBtn) {
-        nextBtn.hidden = last;
-        nextBtn.textContent = stepLabels[id] || "Continue";
-      }
-      if (placeBtn) placeBtn.hidden = !last;
-      if (backBtn) backBtn.hidden = stepIndex === 0;
-      if (barLabel) barLabel.textContent = last ? "Amount to pay" : "Total";
-      reviewBanners.forEach(function (banner) {
-        banner.hidden = stepIndex !== 0;
-      });
-      if (push && window.history && history.pushState) {
-        const url = new URL(window.location.href);
-        url.searchParams.set("step", id);
-        history.pushState({ vlStep: stepIndex }, "", url);
-      }
-      window.scrollTo(0, 0);
-    }
-
-    function goNext() {
-      const current = stepEls[stepIndex];
-      if (!current) return;
-      if (current.getAttribute("data-vl-step") === "address") syncAddress();
-      const bad = invalidIn(current);
-      if (bad) {
-        bad.focus();
-        return;
-      }
-      showStep(stepIndex + 1, true);
-    }
-
-    if (buy && stepEls.length) {
-      buy.classList.add("is-ready");
-      const params = new URLSearchParams(window.location.search);
-      const wanted = params.get("step");
-      let start = 0;
-      if (wanted) {
-        const found = stepEls.findIndex(function (el) { return el.getAttribute("data-vl-step") === wanted; });
-        if (found > 0) start = found;
-      }
-      showStep(start, false);
-      if (nextBtn) nextBtn.addEventListener("click", goNext);
-      if (backBtn) {
-        backBtn.addEventListener("click", function () {
-          showStep(stepIndex - 1, true);
-        });
-      }
-      window.addEventListener("popstate", function () {
-        const id = new URLSearchParams(window.location.search).get("step") || "review";
-        const found = stepEls.findIndex(function (el) { return el.getAttribute("data-vl-step") === id; });
-        showStep(found >= 0 ? found : 0, false);
-      });
-    }
     function applyFieldMask(input, trim) {
       if (!input || !input.getAttribute) return;
       const key = input.getAttribute("name");
@@ -662,11 +571,6 @@
     codForm.addEventListener("change", refreshField);
 
     codForm.addEventListener("submit", function (e) {
-      e.preventDefault();
-      if (buy && buy.classList.contains("is-ready") && stepIndex < stepEls.length - 1) {
-        goNext();
-        return;
-      }
       syncAddress();
       const msg = codForm.querySelector(".vl-cod__msg");
       const btn = codForm.querySelector(".vl-cod__submit");
@@ -674,17 +578,14 @@
       const firstInvalid = showCheckoutErrors(codForm, errors);
 
       if (firstInvalid) {
-        const step = firstInvalid.closest("[data-vl-step]");
-        if (step && stepEls.length) {
-          const found = stepEls.indexOf(step);
-          if (found >= 0) showStep(found, true);
-        }
+        e.preventDefault();
         if (msg) {
           msg.hidden = false;
           msg.textContent = checkoutMessage("summary", "Please correct the highlighted details.");
           msg.classList.add("is-err");
           msg.classList.remove("is-ok");
         }
+        firstInvalid.scrollIntoView({ behavior: "smooth", block: "center" });
         firstInvalid.focus();
         return;
       }
@@ -693,6 +594,13 @@
       const pinInput = codForm.querySelector("[name='customer_pincode']");
       if (phoneInput) phoneInput.value = normalizePhone(phoneInput.value);
       if (pinInput) pinInput.value = cleanCheckoutValue("customer_pincode", pinInput.value, true);
+
+      // Step forms do a normal HTTP POST -> 302 redirect so the next step triggers a full page load + fresh ads.
+      if (isStepForm) {
+        return;
+      }
+
+      e.preventDefault();
 
       const data = new FormData(codForm);
       data.set("action", "vl_cod_order");
@@ -829,6 +737,12 @@
         return;
       }
 
+      var adsbygoogle = unit.querySelector("ins.adsbygoogle");
+      if (adsbygoogle && adsbygoogle.getAttribute("data-ad-status") !== "unfilled") {
+        // Keep pending AdSense units visible until AdSense explicitly fills or marks them unfilled.
+        return;
+      }
+
       if (forceCollapsePending || !hasPendingScript(unit)) {
         if (!unit.classList.contains(collapsedClass)) {
           unit.classList.add(collapsedClass);
@@ -844,9 +758,9 @@
     }
 
     evaluateAll(false);
-    setTimeout(function () { evaluateAll(false); }, 400);
-    setTimeout(function () { evaluateAll(false); }, 1500);
-    setTimeout(function () { evaluateAll(true); }, 3500);
+    setTimeout(function () { evaluateAll(false); }, 600);
+    setTimeout(function () { evaluateAll(false); }, 2000);
+    setTimeout(function () { evaluateAll(true); }, 8000);
 
     if (typeof MutationObserver !== "undefined") {
       containers.forEach(function (unit) {

@@ -284,6 +284,14 @@ function vl_handle_cod_order() {
 	$name      = isset( $_POST['customer_name'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_name'] ) ) : '';
 	$phone     = isset( $_POST['customer_phone'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_phone'] ) ) : '';
 	$address   = isset( $_POST['customer_address'] ) ? sanitize_textarea_field( wp_unslash( $_POST['customer_address'] ) ) : '';
+	if ( '' === trim( $address ) ) {
+		$house = isset( $_POST['customer_house'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_house'] ) ) : '';
+		$road  = isset( $_POST['customer_road'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_road'] ) ) : '';
+		$parts = array_filter( array( trim( $house ), trim( $road ) ) );
+		if ( $parts ) {
+			$address = implode( ', ', $parts );
+		}
+	}
 	$city      = isset( $_POST['customer_city'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_city'] ) ) : '';
 	$state     = isset( $_POST['customer_state'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_state'] ) ) : '';
 	$pincode   = isset( $_POST['customer_pincode'] ) ? sanitize_text_field( wp_unslash( $_POST['customer_pincode'] ) ) : '';
@@ -395,6 +403,9 @@ function vl_handle_cod_order() {
 
 	if ( $from_cart && function_exists( 'vl_clear_cart' ) ) {
 		vl_clear_cart();
+	}
+	if ( $from_cart && function_exists( 'vl_clear_checkout_draft' ) ) {
+		vl_clear_checkout_draft();
 	}
 
 	$redirect = function_exists( 'vl_get_thanks_url' ) ? vl_get_thanks_url( $order_id ) : home_url( '/thanks/' );

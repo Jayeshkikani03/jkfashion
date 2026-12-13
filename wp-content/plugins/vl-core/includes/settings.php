@@ -659,7 +659,7 @@ function vl_render_settings_shop() {
 				<th scope="row"><label for="ad_banner_height_lg"><?php esc_html_e( 'Large Auto banner height (px)', 'vl-core' ); ?></label></th>
 				<td>
 					<input class="small-text" type="number" min="40" max="400" id="ad_banner_height_lg" name="vl_homepage_settings[ad_banner_height_lg]" value="<?php echo esc_attr( $settings['ad_banner_height_lg'] ); ?>">
-					<p class="description"><?php esc_html_e( 'Height for Auto/Responsive ads in header, hero, category, related & footer slots (default 72 px).', 'vl-core' ); ?></p>
+					<p class="description"><?php esc_html_e( 'Height for Auto/Responsive ads in header, hero, category, related & before-footer slots (default 72 px).', 'vl-core' ); ?></p>
 				</td>
 			</tr>
 		</table>

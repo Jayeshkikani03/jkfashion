@@ -104,8 +104,6 @@ if ( ! is_page( 'checkout' ) ) {
 			</div>
 		</div>
 
-		<?php dft_render_ad( 'footer' ); ?>
-
 		<div class="vl-footer-bottom">
 			<span><?php echo esc_html( $copy ); ?></span>
 			<span><?php bloginfo( 'description' ); ?></span>

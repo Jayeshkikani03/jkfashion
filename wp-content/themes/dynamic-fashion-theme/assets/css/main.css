@@ -868,8 +868,88 @@ a:hover { color: var(--vl-accent-deep); }
 .vl-cod__msg.is-ok { color: var(--vl-success); }
 .vl-cod__msg.is-err { color: #a12828; }
 
+.vl-cod--checkout {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.vl-cod--checkout .vl-cod__form {
+  display: grid;
+  gap: 0.85rem;
+}
 .vl-cod--checkout .vl-cod__row {
   grid-template-columns: 1fr 1fr;
+}
+.vl-cod--checkout .vl-cod__row--3 {
+  grid-template-columns: 0.8fr 1.1fr 1.1fr;
+}
+.vl-buy__section h2 {
+  margin: 0 0 0.85rem;
+  font-size: 1.08rem;
+}
+.vl-buy__section p:last-child {
+  margin-bottom: 0;
+}
+.vl-buy__progress {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 210px;
+  font-size: 0.84rem;
+  color: var(--vl-muted);
+  font-weight: 600;
+}
+.vl-buy__progress-bar {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: #eadfcd;
+  overflow: hidden;
+}
+.vl-buy__progress-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--vl-accent);
+}
+.vl-buy__mini-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.72rem 1rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.vl-buy__review-list {
+  display: grid;
+  gap: 0.55rem;
+}
+.vl-buy__review-list > div {
+  display: grid;
+  grid-template-columns: 78px 1fr auto;
+  gap: 0.65rem;
+  align-items: center;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid #f2eadc;
+  font-size: 0.92rem;
+}
+.vl-buy__review-list > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.vl-buy__review-list > div > span {
+  color: var(--vl-muted);
+  font-size: 0.84rem;
+}
+.vl-buy__review-list > div > a {
+  color: var(--vl-accent-dark);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.vl-buy__review-list > div > a:hover {
+  text-decoration: underline;
 }
 
 .vl-atc {
@@ -2479,7 +2559,9 @@ body.vl-modal-open {
   .vl-ad__unit--hide-desktop { display: block; }
   .vl-ad__unit--hide-desktop { display: flex; }
 
-  .vl-cod__row { grid-template-columns: 1fr; }
+  .vl-cod__row,
+  .vl-cod--checkout .vl-cod__row,
+  .vl-cod--checkout .vl-cod__row--3 { grid-template-columns: 1fr; }
   .vl-checkout__grid { grid-template-columns: 1fr; }
   .vl-cart__row {
     grid-template-columns: 72px 1fr;

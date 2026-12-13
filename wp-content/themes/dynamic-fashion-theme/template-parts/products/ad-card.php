@@ -37,7 +37,9 @@ $style_attr = $size_attrs['style'] ? ' style="' . esc_attr( $size_attrs['style']
 	<span class="vl-ad-card__label"><?php esc_html_e( 'Sponsored', 'dynamic-fashion' ); ?></span>
 	<div class="vl-ad-card__media">
 		<?php
-		if ( function_exists( 'vl_sanitize_ad_html' ) ) {
+		if ( function_exists( 'vl_render_ad_code' ) ) {
+			echo vl_render_ad_code( $code, $ad ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		} elseif ( function_exists( 'vl_sanitize_ad_html' ) ) {
 			echo vl_sanitize_ad_html( $code ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		} else {
 			echo wp_kses_post( $code );
