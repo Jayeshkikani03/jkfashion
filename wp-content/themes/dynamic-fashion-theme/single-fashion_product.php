@@ -113,6 +113,7 @@ while ( have_posts() ) :
 					'post_type'      => 'fashion_product',
 					'posts_per_page' => 4,
 					'post__not_in'   => array( get_the_ID() ),
+					'orderby'        => function_exists( 'vl_get_product_orderby_args' ) ? vl_get_product_orderby_args() : array( 'menu_order' => 'ASC', 'date' => 'DESC', 'ID' => 'DESC' ),
 				);
 				if ( function_exists( 'vl_visible_products_meta_query' ) ) {
 					$related_args['meta_query'] = array( vl_visible_products_meta_query() );

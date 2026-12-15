@@ -832,6 +832,9 @@ function vl_shop_pre_get_posts( $query ) {
 	if ( $query->is_tax( 'product_category' ) || $query->is_post_type_archive( 'fashion_product' ) ) {
 		$settings = vl_get_homepage_settings();
 		$query->set( 'posts_per_page', max( 4, absint( $settings['products_per_page'] ) ) );
+		if ( ! $query->get( 'orderby' ) && function_exists( 'vl_get_product_orderby_args' ) ) {
+			$query->set( 'orderby', vl_get_product_orderby_args() );
+		}
 	}
 	if ( ( $query->is_tax( 'product_category' ) || $query->is_post_type_archive( 'fashion_product' ) || $query->is_search() ) && function_exists( 'vl_visible_products_meta_query' ) ) {
 		$existing = $query->get( 'meta_query' );

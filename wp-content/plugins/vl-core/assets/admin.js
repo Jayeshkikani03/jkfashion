@@ -134,6 +134,14 @@
           .prop("checked", $prodVis.attr("data-hidden") === "1");
       }
 
+      // Product order field.
+      var $prodOrder = $row.find(".vl-prod-order-val");
+      if ($prodOrder.length) {
+        $editRow
+          .find('input[name="vl_menu_order"]')
+          .val($prodOrder.attr("data-order") || "0");
+      }
+
       // Ad fields (enabled, slot, size).
       var $adStatus = $row.find(".vl-ad-status-val");
       if ($adStatus.length) {
@@ -179,6 +187,35 @@
       }
     };
   }
+
+  // Multi-select category picker behavior on Import Catalog screen.
+  $(document).on("change", '.vl-cat-picker input[type="checkbox"]', function () {
+    var $input = $(this);
+    var $picker = $input.closest(".vl-cat-picker");
+    if ($input.is("[data-vl-cat-auto]")) {
+      if ($input.is(":checked")) {
+        $picker.find('input[data-vl-cat-item]').prop("checked", false);
+      }
+    } else if ($input.is(":checked")) {
+      $picker.find('input[data-vl-cat-auto]').prop("checked", false);
+    }
+    var $err = $picker.closest("td").find(".vl-cat-picker-err");
+    if ($err.length && $picker.find('input[type="checkbox"]:checked').length) {
+      $err.hide();
+    }
+  });
+
+  $(document).on("submit", "#vl-add-json-source-form", function (e) {
+    var $form = $(this);
+    var $picker = $form.find('.vl-cat-picker[data-vl-cat-required="1"]');
+    if ($picker.length && !$picker.find('input[type="checkbox"]:checked').length) {
+      e.preventDefault();
+      var $err = $picker.closest("td").find(".vl-cat-picker-err");
+      $err.show();
+      var firstBox = $picker.find('input[type="checkbox"]').get(0);
+      if (firstBox) firstBox.focus();
+    }
+  });
 
   // Background catalog import — continues on any wp-admin page (no meta-refresh).
   if (

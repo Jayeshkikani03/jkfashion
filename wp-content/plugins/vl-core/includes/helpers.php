@@ -95,6 +95,96 @@ function vl_visible_products_meta_query() {
 }
 
 /**
+ * Get all product categories ordered by name.
+ *
+ * @return WP_Term[]
+ */
+function vl_get_product_categories() {
+	if ( function_exists( 'vl_ensure_import_categories' ) ) {
+		vl_ensure_import_categories();
+	}
+	$terms = get_terms(
+		array(
+			'taxonomy'   => 'product_category',
+			'hide_empty' => false,
+			'orderby'    => 'name',
+			'order'      => 'ASC',
+		)
+	);
+	return ( ! is_wp_error( $terms ) && is_array( $terms ) ) ? $terms : array();
+}
+
+/**
+ * Standard product ordering args: existing items keep their current order,
+ * newly added/published/moved items (higher menu_order) append at the end.
+ *
+ * @return array<string,string>
+ */
+function vl_get_product_orderby_args() {
+	return array(
+		'menu_order' => 'ASC',
+		'date'       => 'DESC',
+		'ID'         => 'DESC',
+	);
+}
+
+/**
+ * Get or initialize the epoch timestamp when product last-append ordering started.
+ * Used to distinguish pre-existing published products from newly published ones.
+ *
+ * @return int Unix timestamp (UTC).
+ */
+function vl_get_product_order_epoch() {
+	$epoch = (int) get_option( 'vl_product_order_epoch', 0 );
+	if ( $epoch <= 0 ) {
+		$epoch = time();
+		update_option( 'vl_product_order_epoch', $epoch, false );
+	}
+	return $epoch;
+}
+add_action( 'init', 'vl_get_product_order_epoch', 5 );
+
+/**
+ * Compute the next menu_order value so new/moved products appear at the end.
+ *
+ * @return int
+ */
+function vl_get_next_product_menu_order() {
+	global $wpdb;
+	$max = (int) $wpdb->get_var(
+		"SELECT COALESCE(MAX(menu_order), 0) FROM {$wpdb->posts} WHERE post_type = 'fashion_product' AND post_status != 'auto-draft'"
+	);
+	return max( 0, $max ) + 1;
+}
+
+/**
+ * Assign a product to the last display position by incrementing menu_order.
+ *
+ * @param int $post_id Product ID.
+ * @return int Assigned menu_order, or 0 if invalid.
+ */
+function vl_assign_product_last_order( $post_id ) {
+	$post_id = absint( $post_id );
+	if ( ! $post_id || 'fashion_product' !== get_post_type( $post_id ) ) {
+		return 0;
+	}
+
+	global $wpdb;
+	$next_order = vl_get_next_product_menu_order();
+	$wpdb->update(
+		$wpdb->posts,
+		array( 'menu_order' => $next_order ),
+		array( 'ID' => $post_id ),
+		array( '%d' ),
+		array( '%d' )
+	);
+	clean_post_cache( $post_id );
+	update_post_meta( $post_id, '_vl_was_published', '1' );
+
+	return $next_order;
+}
+
+/**
  * Query products by category slug or flags.
  *
  * @param array $args Query args.
@@ -105,8 +195,7 @@ function vl_query_products( $args = array() ) {
 		'post_type'      => 'fashion_product',
 		'post_status'    => 'publish',
 		'posts_per_page' => 8,
-		'orderby'        => 'date',
-		'order'          => 'DESC',
+		'orderby'        => vl_get_product_orderby_args(),
 		'no_found_rows'  => true,
 	);
 

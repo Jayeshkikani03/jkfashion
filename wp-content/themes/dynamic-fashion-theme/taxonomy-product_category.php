@@ -20,8 +20,7 @@ $product_query_args = array(
 	'post_type'      => 'fashion_product',
 	'posts_per_page' => $per_page,
 	'paged'          => $paged,
-	'orderby'        => 'date',
-	'order'          => 'DESC',
+	'orderby'        => function_exists( 'vl_get_product_orderby_args' ) ? vl_get_product_orderby_args() : array( 'menu_order' => 'ASC', 'date' => 'DESC', 'ID' => 'DESC' ),
 	'tax_query'      => array(
 		array(
 			'taxonomy' => 'product_category',

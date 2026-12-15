@@ -38,7 +38,8 @@ function vl_admin_enqueue( $hook ) {
 	$need = in_array( $screen->post_type, array( 'fashion_product', 'vl_ad', 'page' ), true )
 		|| 'edit-product_category' === $screen->id
 		|| 'dashboard' === $screen->id
-		|| 'toplevel_page_vl-settings' === $screen->id;
+		|| 'toplevel_page_vl-settings' === $screen->id
+		|| false !== strpos( $screen->id, 'vl-import-catalog' );
 
 	if ( ! $need ) {
 		return;
@@ -360,6 +361,7 @@ function vl_product_columns( $columns ) {
 			$new['vl_thumb']      = __( 'Image', 'vl-core' );
 			$new['vl_price']      = __( 'Price', 'vl-core' );
 			$new['vl_visibility'] = __( 'Visibility', 'vl-core' );
+			$new['vl_order']      = __( 'Order', 'vl-core' );
 		}
 	}
 	unset( $new['comments'] );
@@ -389,8 +391,85 @@ function vl_product_column_content( $column, $post_id ) {
 		$label  = $hidden ? __( 'Hidden (URL only)', 'vl-core' ) : __( 'Visible', 'vl-core' );
 		echo '<span class="vl-prod-vis-val" data-hidden="' . ( $hidden ? '1' : '0' ) . '">' . esc_html( $label ) . '</span>';
 	}
+	if ( 'vl_order' === $column ) {
+		$order = (int) get_post_field( 'menu_order', $post_id );
+		echo '<span class="vl-prod-order-val" data-order="' . esc_attr( (string) $order ) . '">' . ( $order > 0 ? esc_html( (string) $order ) : '<span style="color:#8c8f94;">0</span>' ) . '</span>';
+	}
 }
 add_action( 'manage_fashion_product_posts_custom_column', 'vl_product_column_content', 10, 2 );
+
+/**
+ * Make Order column sortable on Products list.
+ *
+ * @param array $columns Sortable columns.
+ * @return array
+ */
+function vl_product_sortable_columns( $columns ) {
+	$columns['vl_order'] = 'menu_order';
+	return $columns;
+}
+add_filter( 'manage_edit-fashion_product_sortable_columns', 'vl_product_sortable_columns' );
+
+/**
+ * Add Product Category dropdown filter on WP Admin Products list.
+ *
+ * @param string $post_type Post type.
+ */
+function vl_product_admin_category_filter( $post_type ) {
+	if ( 'fashion_product' !== $post_type ) {
+		return;
+	}
+	$selected = isset( $_GET['product_category'] ) ? sanitize_text_field( wp_unslash( $_GET['product_category'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	wp_dropdown_categories(
+		array(
+			'show_option_all' => __( 'All Categories', 'vl-core' ),
+			'taxonomy'        => 'product_category',
+			'name'            => 'product_category',
+			'orderby'         => 'name',
+			'selected'        => $selected,
+			'hierarchical'    => true,
+			'depth'           => 3,
+			'show_count'      => true,
+			'hide_empty'      => false,
+			'value_field'     => 'slug',
+		)
+	);
+}
+add_action( 'restrict_manage_posts', 'vl_product_admin_category_filter' );
+
+/**
+ * Maintain proper product order in WP Admin Products list matching frontend.
+ *
+ * @param WP_Query $query Query.
+ */
+function vl_admin_product_ordering( $query ) {
+	if ( ! is_admin() || ! $query->is_main_query() ) {
+		return;
+	}
+	global $pagenow;
+	if ( 'edit.php' !== $pagenow || 'fashion_product' !== $query->get( 'post_type' ) ) {
+		return;
+	}
+
+	$orderby = isset( $_GET['orderby'] ) ? sanitize_key( wp_unslash( $_GET['orderby'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( 'menu_order' === $orderby ) {
+		$dir = ( isset( $_GET['order'] ) && 'desc' === strtolower( (string) wp_unslash( $_GET['order'] ) ) ) ? 'DESC' : 'ASC'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$query->set(
+			'orderby',
+			array(
+				'menu_order' => $dir,
+				'date'       => 'DESC',
+				'ID'         => 'DESC',
+			)
+		);
+		return;
+	}
+
+	if ( '' === $orderby && empty( $_GET['s'] ) && function_exists( 'vl_get_product_orderby_args' ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$query->set( 'orderby', vl_get_product_orderby_args() );
+	}
+}
+add_action( 'pre_get_posts', 'vl_admin_product_ordering' );
 
 /**
  * Show "Hidden (URL only)" label next to hidden products in admin list.

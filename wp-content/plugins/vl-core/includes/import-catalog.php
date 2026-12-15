@@ -498,10 +498,25 @@ function vl_import_from_sources( $sources, $with_images = true, $update_existing
 		'sources'         => 0,
 	);
 
-	$term_ids     = vl_ensure_import_categories();
-	$map          = vl_import_category_map();
-	$image_limit  = absint( $image_limit );
-	$images_left  = $image_limit > 0 ? $image_limit : PHP_INT_MAX;
+	vl_ensure_import_categories();
+	$all_terms     = get_terms(
+		array(
+			'taxonomy'   => 'product_category',
+			'hide_empty' => false,
+		)
+	);
+	$terms_by_id   = array();
+	$terms_by_slug = array();
+	if ( ! is_wp_error( $all_terms ) && is_array( $all_terms ) ) {
+		foreach ( $all_terms as $term ) {
+			$terms_by_id[ (int) $term->term_id ] = $term;
+			$terms_by_slug[ $term->slug ]        = $term;
+		}
+	}
+
+	$map         = vl_import_category_map();
+	$image_limit = absint( $image_limit );
+	$images_left = $image_limit > 0 ? $image_limit : PHP_INT_MAX;
 
 	foreach ( $sources as $source ) {
 		$stats['sources']++;
@@ -517,6 +532,43 @@ function vl_import_from_sources( $sources, $with_images = true, $update_existing
 		if ( ! $origin && ! empty( $source['url'] ) ) {
 			$origin = vl_guess_origin_from_url( $source['url'] );
 		}
+
+		$forced_terms = array();
+		$forced_auto  = false;
+		if ( ! empty( $source['category_mode'] ) && 'auto' === $source['category_mode'] ) {
+			$forced_auto = true;
+		}
+		if ( ! $forced_auto && ! empty( $source['category_ids'] ) && is_array( $source['category_ids'] ) ) {
+			foreach ( $source['category_ids'] as $cid ) {
+				$cid = absint( $cid );
+				if ( $cid && isset( $terms_by_id[ $cid ] ) ) {
+					$forced_terms[ $cid ] = $terms_by_id[ $cid ];
+				}
+			}
+		}
+		if ( ! $forced_auto && empty( $forced_terms ) && ! empty( $source['category_slugs'] ) && is_array( $source['category_slugs'] ) ) {
+			foreach ( $source['category_slugs'] as $cslug ) {
+				$cslug = sanitize_title( (string) $cslug );
+				if ( $cslug && 'auto' !== $cslug && isset( $terms_by_slug[ $cslug ] ) ) {
+					$t                           = $terms_by_slug[ $cslug ];
+					$forced_terms[ (int) $t->term_id ] = $t;
+				}
+			}
+		}
+		if ( ! $forced_auto && empty( $forced_terms ) && ! empty( $source['category_id'] ) ) {
+			$cid = absint( $source['category_id'] );
+			if ( isset( $terms_by_id[ $cid ] ) ) {
+				$forced_terms[ $cid ] = $terms_by_id[ $cid ];
+			}
+		}
+		if ( ! $forced_auto && empty( $forced_terms ) && ! empty( $source['category_slug'] ) && 'auto' !== $source['category_slug'] ) {
+			$cslug = sanitize_title( $source['category_slug'] );
+			if ( isset( $terms_by_slug[ $cslug ] ) ) {
+				$t                           = $terms_by_slug[ $cslug ];
+				$forced_terms[ (int) $t->term_id ] = $t;
+			}
+		}
+		$forced_terms = array_values( $forced_terms );
 
 		$source_name = vl_source_site_key( $source );
 
@@ -566,10 +618,31 @@ function vl_import_from_sources( $sources, $with_images = true, $update_existing
 				continue;
 			}
 
-			$content  = isset( $item['description'] ) ? wp_kses_post( wpautop( $item['description'] ) ) : '';
-			$price    = isset( $item['price'] ) ? floatval( $item['price'] ) : 0;
-			$cat_raw  = isset( $item['category'] ) ? sanitize_text_field( $item['category'] ) : '';
-			$cat_slug = isset( $map[ $cat_raw ] ) ? $map[ $cat_raw ] : 'fashion';
+			$content = isset( $item['description'] ) ? wp_kses_post( wpautop( $item['description'] ) ) : '';
+			$price   = isset( $item['price'] ) ? floatval( $item['price'] ) : 0;
+			$cat_raw = isset( $item['category'] ) ? sanitize_text_field( $item['category'] ) : '';
+
+			if ( ! empty( $forced_terms ) ) {
+				$cat_term_ids = array();
+				$cat_slugs    = array();
+				foreach ( $forced_terms as $ft ) {
+					$cat_term_ids[] = (int) $ft->term_id;
+					$cat_slugs[]    = $ft->slug;
+				}
+			} else {
+				$cat_slug = isset( $map[ $cat_raw ] ) ? $map[ $cat_raw ] : '';
+				if ( ! $cat_slug && $cat_raw ) {
+					$maybe_slug = sanitize_title( $cat_raw );
+					if ( isset( $terms_by_slug[ $maybe_slug ] ) ) {
+						$cat_slug = $maybe_slug;
+					}
+				}
+				if ( ! $cat_slug ) {
+					$cat_slug = 'fashion';
+				}
+				$cat_slugs    = array( $cat_slug );
+				$cat_term_ids = isset( $terms_by_slug[ $cat_slug ] ) ? array( (int) $terms_by_slug[ $cat_slug ]->term_id ) : array();
+			}
 
 			$postarr = array(
 				'post_title'   => $title,
@@ -588,12 +661,15 @@ function vl_import_from_sources( $sources, $with_images = true, $update_existing
 				}
 				$stats['updated']++;
 			} else {
-				$post_id = wp_insert_post( $postarr, true );
+				// Place newly fetched products at the last position while keeping existing order intact.
+				$postarr['menu_order'] = function_exists( 'vl_get_next_product_menu_order' ) ? vl_get_next_product_menu_order() : 1;
+				$post_id               = wp_insert_post( $postarr, true );
 				if ( is_wp_error( $post_id ) ) {
 					$stats['errors'][] = $post_id->get_error_message();
 					$stats['skipped']++;
 					continue;
 				}
+				update_post_meta( $post_id, '_vl_was_published', '1' );
 				$stats['created']++;
 			}
 
@@ -606,14 +682,19 @@ function vl_import_from_sources( $sources, $with_images = true, $update_existing
 				update_post_meta( $post_id, '_vl_source_product_id', (string) $id );
 			}
 
-			update_post_meta( $post_id, '_vl_is_featured', in_array( $cat_slug, array( 'luxury-collection', 'new-arrivals' ), true ) ? '1' : '0' );
-			update_post_meta( $post_id, '_vl_is_new', 'new-arrivals' === $cat_slug ? '1' : '0' );
-			update_post_meta( $post_id, '_vl_is_trending', 'trending-fashion' === $cat_slug ? '1' : '0' );
-			update_post_meta( $post_id, '_vl_is_luxury', 'luxury-collection' === $cat_slug ? '1' : '0' );
-			update_post_meta( $post_id, '_vl_is_on_sale', 'sale-and-offers' === $cat_slug ? '1' : '0' );
+			$is_new      = in_array( 'new-arrivals', $cat_slugs, true );
+			$is_trending = in_array( 'trending-fashion', $cat_slugs, true );
+			$is_luxury   = in_array( 'luxury-collection', $cat_slugs, true );
+			$is_sale     = in_array( 'sale-and-offers', $cat_slugs, true );
 
-			if ( isset( $term_ids[ $cat_slug ] ) ) {
-				wp_set_object_terms( $post_id, array( $term_ids[ $cat_slug ] ), 'product_category' );
+			update_post_meta( $post_id, '_vl_is_featured', ( $is_luxury || $is_new ) ? '1' : '0' );
+			update_post_meta( $post_id, '_vl_is_new', $is_new ? '1' : '0' );
+			update_post_meta( $post_id, '_vl_is_trending', $is_trending ? '1' : '0' );
+			update_post_meta( $post_id, '_vl_is_luxury', $is_luxury ? '1' : '0' );
+			update_post_meta( $post_id, '_vl_is_on_sale', $is_sale ? '1' : '0' );
+
+			if ( ! empty( $cat_term_ids ) ) {
+				wp_set_object_terms( $post_id, $cat_term_ids, 'product_category' );
 			}
 
 			if ( $with_images && ! has_post_thumbnail( $post_id ) ) {
@@ -725,6 +806,165 @@ function vl_register_import_page() {
 add_action( 'admin_menu', 'vl_register_import_page' );
 
 /**
+ * Parse single or multi-select category choices ('auto' or product_category term IDs) for JSON sources.
+ *
+ * @param string|array $raw Raw input ('auto', numeric term ID, or array of values).
+ * @return array{category_mode:string,category_ids:int[],category_slugs:string[],category_id:int,category_slug:string}|null
+ */
+function vl_parse_source_category_choice( $raw ) {
+	$values = is_array( $raw ) ? $raw : array( $raw );
+	$ids    = array();
+	$slugs  = array();
+	$has_auto = false;
+
+	foreach ( $values as $item ) {
+		$val = trim( (string) $item );
+		if ( '' === $val ) {
+			continue;
+		}
+		if ( 'auto' === $val ) {
+			$has_auto = true;
+			continue;
+		}
+		$term_id = absint( $val );
+		if ( ! $term_id || in_array( $term_id, $ids, true ) ) {
+			continue;
+		}
+		$term = get_term( $term_id, 'product_category' );
+		if ( $term && ! is_wp_error( $term ) ) {
+			$ids[]   = (int) $term->term_id;
+			$slugs[] = $term->slug;
+		}
+	}
+
+	if ( ! empty( $ids ) ) {
+		return array(
+			'category_mode'  => 'fixed',
+			'category_ids'   => $ids,
+			'category_slugs' => $slugs,
+			'category_id'    => $ids[0],
+			'category_slug'  => $slugs[0],
+		);
+	}
+
+	if ( $has_auto ) {
+		return array(
+			'category_mode'  => 'auto',
+			'category_ids'   => array(),
+			'category_slugs' => array(),
+			'category_id'    => 0,
+			'category_slug'  => 'auto',
+		);
+	}
+
+	return null;
+}
+
+/**
+ * Resolve saved multi-category state (auto vs term IDs) for a source config.
+ *
+ * @param array     $source      Source config.
+ * @param WP_Term[] $cat_terms   Available product categories.
+ * @return array{is_auto:bool,ids:int[],labels:string[]}
+ */
+function vl_get_source_category_state( $source, $cat_terms = array() ) {
+	$by_id   = array();
+	$by_slug = array();
+	foreach ( $cat_terms as $term ) {
+		$by_id[ (int) $term->term_id ] = $term;
+		$by_slug[ $term->slug ]        = $term;
+	}
+
+	$ids    = array();
+	$labels = array();
+	$mode   = isset( $source['category_mode'] ) ? (string) $source['category_mode'] : '';
+
+	if ( 'auto' !== $mode ) {
+		if ( ! empty( $source['category_ids'] ) && is_array( $source['category_ids'] ) ) {
+			foreach ( $source['category_ids'] as $cid ) {
+				$cid = absint( $cid );
+				if ( $cid && isset( $by_id[ $cid ] ) && ! in_array( $cid, $ids, true ) ) {
+					$ids[]    = $cid;
+					$labels[] = $by_id[ $cid ]->name;
+				}
+			}
+		}
+		if ( empty( $ids ) && ! empty( $source['category_slugs'] ) && is_array( $source['category_slugs'] ) ) {
+			foreach ( $source['category_slugs'] as $slug ) {
+				$slug = sanitize_title( (string) $slug );
+				if ( $slug && 'auto' !== $slug && isset( $by_slug[ $slug ] ) ) {
+					$t = $by_slug[ $slug ];
+					if ( ! in_array( (int) $t->term_id, $ids, true ) ) {
+						$ids[]    = (int) $t->term_id;
+						$labels[] = $t->name;
+					}
+				}
+			}
+		}
+		if ( empty( $ids ) && ! empty( $source['category_id'] ) ) {
+			$cid = absint( $source['category_id'] );
+			if ( $cid && isset( $by_id[ $cid ] ) ) {
+				$ids[]    = $cid;
+				$labels[] = $by_id[ $cid ]->name;
+			}
+		}
+		if ( empty( $ids ) && ! empty( $source['category_slug'] ) && 'auto' !== $source['category_slug'] ) {
+			$slug = sanitize_title( (string) $source['category_slug'] );
+			if ( $slug && isset( $by_slug[ $slug ] ) ) {
+				$t        = $by_slug[ $slug ];
+				$ids[]    = (int) $t->term_id;
+				$labels[] = $t->name;
+			}
+		}
+	}
+
+	return array(
+		'is_auto' => empty( $ids ),
+		'ids'     => $ids,
+		'labels'  => $labels,
+	);
+}
+
+/**
+ * Render a compact multi-select category checkbox grid.
+ *
+ * @param string    $field_name   Input name prefix (renders "{$field_name}[]").
+ * @param WP_Term[] $cat_terms    Product category terms.
+ * @param int[]     $selected_ids Preselected term IDs.
+ * @param bool      $is_auto      Whether "Auto from JSON" is preselected.
+ * @param array     $args         Optional settings ('include_auto', 'auto_label', 'required').
+ */
+function vl_render_category_multi_picker( $field_name, $cat_terms, $selected_ids = array(), $is_auto = false, $args = array() ) {
+	$args = wp_parse_args(
+		$args,
+		array(
+			'include_auto' => true,
+			'auto_label'   => __( 'Auto-detect from JSON (fallback: Fashion)', 'vl-core' ),
+			'required'     => false,
+		)
+	);
+	$selected_ids = array_map( 'intval', (array) $selected_ids );
+	?>
+	<div class="vl-cat-picker"<?php echo $args['required'] ? ' data-vl-cat-required="1"' : ''; ?>>
+		<?php if ( $args['include_auto'] ) : ?>
+			<label class="vl-cat-picker__auto">
+				<input type="checkbox" name="<?php echo esc_attr( $field_name ); ?>[]" value="auto" data-vl-cat-auto="1" <?php checked( $is_auto && empty( $selected_ids ) ); ?>>
+				<span><?php echo esc_html( $args['auto_label'] ); ?></span>
+			</label>
+		<?php endif; ?>
+		<div class="vl-cat-picker__grid">
+			<?php foreach ( $cat_terms as $term ) : ?>
+				<label class="vl-cat-picker__item">
+					<input type="checkbox" name="<?php echo esc_attr( $field_name ); ?>[]" value="<?php echo esc_attr( (string) $term->term_id ); ?>" data-vl-cat-item="1" <?php checked( in_array( (int) $term->term_id, $selected_ids, true ) ); ?>>
+					<span><?php echo esc_html( $term->name ); ?></span>
+				</label>
+			<?php endforeach; ?>
+		</div>
+	</div>
+	<?php
+}
+
+/**
  * Render import page.
  */
 function vl_render_import_page() {
@@ -732,14 +972,16 @@ function vl_render_import_page() {
 		return;
 	}
 
-	$saved   = vl_get_json_sources();
-	$remote  = vl_default_remote_sources();
-	$local   = vl_default_local_sources();
-	$stats   = get_option( 'vl_last_import_stats', array() );
-	$status  = isset( $_GET['vl_msg'] ) ? sanitize_key( wp_unslash( $_GET['vl_msg'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	$step    = isset( $_GET['vl_step'] ) ? absint( $_GET['vl_step'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	$of      = isset( $_GET['vl_of'] ) ? absint( $_GET['vl_of'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	$queue   = get_transient( 'vl_import_queue_' . get_current_user_id() );
+	$saved     = vl_get_json_sources();
+	$remote    = vl_default_remote_sources();
+	$local     = vl_default_local_sources();
+	$stats     = get_option( 'vl_last_import_stats', array() );
+	$status    = isset( $_GET['vl_msg'] ) ? sanitize_key( wp_unslash( $_GET['vl_msg'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$saved_id  = isset( $_GET['vl_saved_id'] ) ? sanitize_text_field( wp_unslash( $_GET['vl_saved_id'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$step      = isset( $_GET['vl_step'] ) ? absint( $_GET['vl_step'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$of        = isset( $_GET['vl_of'] ) ? absint( $_GET['vl_of'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$queue     = get_transient( 'vl_import_queue_' . get_current_user_id() );
+	$cat_terms = function_exists( 'vl_get_product_categories' ) ? vl_get_product_categories() : array();
 	?>
 	<div class="wrap vl-import-wrap">
 		<h1><?php esc_html_e( 'Import Catalog', 'vl-core' ); ?></h1>
@@ -748,10 +990,12 @@ function vl_render_import_page() {
 			vl_settings_tabs( 'vl-import-catalog' );
 		}
 		?>
-		<p><?php esc_html_e( 'Sync one catalog URL at a time (lighter load). Existing products are skipped — only new items are added.', 'vl-core' ); ?></p>
+		<p><?php esc_html_e( 'Sync one catalog URL at a time (lighter load). Existing products are skipped — new items are added at the last position in your chosen category without changing existing product order.', 'vl-core' ); ?></p>
 
 		<?php if ( 'saved' === $status ) : ?>
-			<div class="notice notice-success"><p><?php esc_html_e( 'JSON source saved. Select it and click Sync.', 'vl-core' ); ?></p></div>
+			<div class="notice notice-success"><p><?php esc_html_e( 'JSON source saved with its selected category. Click Sync on the left to import new products.', 'vl-core' ); ?></p></div>
+		<?php elseif ( 'cats_saved' === $status ) : ?>
+			<div class="notice notice-success"><p><?php esc_html_e( 'Custom URL categories updated.', 'vl-core' ); ?></p></div>
 		<?php elseif ( 'deleted' === $status ) : ?>
 			<div class="notice notice-success"><p><?php esc_html_e( 'JSON source removed.', 'vl-core' ); ?></p></div>
 		<?php elseif ( 'progress' === $status ) : ?>
@@ -802,13 +1046,13 @@ function vl_render_import_page() {
 		<?php elseif ( 'none' === $status ) : ?>
 			<div class="notice notice-error"><p><?php esc_html_e( 'Select at least one URL source to sync.', 'vl-core' ); ?></p></div>
 		<?php elseif ( 'bad' === $status ) : ?>
-			<div class="notice notice-error"><p><?php esc_html_e( 'Please enter a valid JSON URL and a name.', 'vl-core' ); ?></p></div>
+			<div class="notice notice-error"><p><?php esc_html_e( 'Please enter a valid source name, JSON URL, and select at least one product category (or Auto-detect from JSON).', 'vl-core' ); ?></p></div>
 		<?php endif; ?>
 
 		<div class="vl-import-grid">
 			<div class="vl-import-panel">
 				<h2><?php esc_html_e( '1. Sync from live URLs', 'vl-core' ); ?></h2>
-				<p class="description"><?php esc_html_e( 'Select URLs, then Sync. Each URL is imported one-by-one so the site stays light. Already-imported products stay unchanged.', 'vl-core' ); ?></p>
+				<p class="description"><?php esc_html_e( 'Select URLs, then Sync. Each URL is imported one-by-one so the site stays light. Already-imported products stay unchanged; new products are added at the end.', 'vl-core' ); ?></p>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 					<input type="hidden" name="action" value="vl_import_catalog">
 					<?php wp_nonce_field( 'vl_import_catalog', 'vl_import_nonce' ); ?>
@@ -818,7 +1062,7 @@ function vl_render_import_page() {
 						<?php foreach ( $remote as $i => $src ) : ?>
 							<li>
 								<label>
-									<input type="checkbox" name="vl_sources[]" value="<?php echo esc_attr( $src['id'] ); ?>" <?php checked( 0 === $i ); ?>>
+									<input type="checkbox" name="vl_sources[]" value="<?php echo esc_attr( $src['id'] ); ?>" <?php checked( '' === $saved_id && 0 === $i ); ?>>
 									<strong><?php echo esc_html( $src['label'] ); ?></strong>
 									<code><?php echo esc_html( $src['url'] ); ?></code>
 								</label>
@@ -829,17 +1073,45 @@ function vl_render_import_page() {
 					<?php if ( $saved ) : ?>
 						<h3><?php esc_html_e( 'Your custom URLs', 'vl-core' ); ?></h3>
 						<ul class="vl-source-list">
-							<?php foreach ( $saved as $src ) : ?>
+							<?php
+							foreach ( $saved as $src ) :
+								$cat_state = vl_get_source_category_state( $src, $cat_terms );
+								$cat_badge = $cat_state['is_auto']
+									? __( 'Auto from JSON (fallback: Fashion)', 'vl-core' )
+									: implode( ', ', $cat_state['labels'] );
+								?>
 								<li>
-									<label>
-										<input type="checkbox" name="vl_sources[]" value="<?php echo esc_attr( $src['id'] ); ?>">
-										<strong><?php echo esc_html( $src['label'] ); ?></strong>
-										<code><?php echo esc_html( $src['url'] ); ?></code>
-									</label>
+									<div class="vl-source-info">
+										<label>
+											<input type="checkbox" name="vl_sources[]" value="<?php echo esc_attr( $src['id'] ); ?>" <?php checked( '' !== $saved_id && $saved_id === $src['id'] ); ?>>
+											<strong><?php echo esc_html( $src['label'] ); ?></strong>
+											<code><?php echo esc_html( $src['url'] ); ?></code>
+										</label>
+										<div class="vl-source-cat-row">
+											<span class="vl-source-cat-summary">
+												<?php esc_html_e( 'Categories:', 'vl-core' ); ?>
+												<strong><?php echo esc_html( $cat_badge ); ?></strong>
+											</span>
+											<details class="vl-source-cats-edit">
+												<summary><?php esc_html_e( 'Change categories', 'vl-core' ); ?></summary>
+												<?php
+												vl_render_category_multi_picker(
+													'vl_source_categories[' . $src['id'] . ']',
+													$cat_terms,
+													$cat_state['ids'],
+													$cat_state['is_auto']
+												);
+												?>
+											</details>
+										</div>
+									</div>
 									<a class="button-link-delete" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=vl_delete_json_source&id=' . rawurlencode( $src['id'] ) ), 'vl_delete_json_source_' . $src['id'] ) ); ?>"><?php esc_html_e( 'Remove', 'vl-core' ); ?></a>
 								</li>
 							<?php endforeach; ?>
 						</ul>
+						<p style="margin-top:6px;">
+							<button type="submit" name="vl_sync_mode" value="save_cats" class="button button-small"><?php esc_html_e( 'Save custom URL categories', 'vl-core' ); ?></button>
+						</p>
 					<?php endif; ?>
 
 					<details class="vl-local-sources">
@@ -856,6 +1128,12 @@ function vl_render_import_page() {
 						</ul>
 					</details>
 
+					<details class="vl-sync-override" style="margin:12px 0;">
+						<summary><strong><?php esc_html_e( 'Override categories for this sync (optional)', 'vl-core' ); ?></strong></summary>
+						<p class="description" style="margin:6px 0 8px;"><?php esc_html_e( 'Leave all unchecked to use each source’s saved categories / JSON. Check one or more to add all newly synced products into those categories.', 'vl-core' ); ?></p>
+						<?php vl_render_category_multi_picker( 'vl_sync_categories', $cat_terms, array(), false ); ?>
+					</details>
+
 					<p>
 						<label><input type="checkbox" name="vl_with_images" value="1" id="vl_with_images"> <?php esc_html_e( 'Download missing product images', 'vl-core' ); ?></label>
 					</p>
@@ -869,8 +1147,8 @@ function vl_render_import_page() {
 
 			<div class="vl-import-panel">
 				<h2><?php esc_html_e( '2. Add another JSON URL', 'vl-core' ); ?></h2>
-				<p class="description"><?php esc_html_e( 'Save any extra live URL, then select it on the left and sync.', 'vl-core' ); ?></p>
-				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<p class="description"><?php esc_html_e( 'Save any extra live URL and select one or more categories where its products should be added, then sync on the left.', 'vl-core' ); ?></p>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" id="vl-add-json-source-form">
 					<input type="hidden" name="action" value="vl_save_json_source">
 					<?php wp_nonce_field( 'vl_save_json_source', 'vl_save_json_nonce' ); ?>
 					<table class="form-table" role="presentation">
@@ -881,6 +1159,14 @@ function vl_render_import_page() {
 						<tr>
 							<th scope="row"><label for="vl_json_url"><?php esc_html_e( 'JSON URL *', 'vl-core' ); ?></label></th>
 							<td><input class="large-text" type="url" id="vl_json_url" name="vl_json_url" required placeholder="https://example.com/products/products.json"></td>
+						</tr>
+						<tr>
+							<th scope="row"><?php esc_html_e( 'Product categories *', 'vl-core' ); ?></th>
+							<td>
+								<?php vl_render_category_multi_picker( 'vl_json_categories', $cat_terms, array(), false, array( 'required' => true ) ); ?>
+								<p class="description"><?php esc_html_e( 'Select one or more categories (or Auto-detect from JSON). New items are always added at the end.', 'vl-core' ); ?></p>
+								<p class="vl-cat-picker-err" style="display:none;color:#d63638;margin:4px 0 0;font-weight:600;"><?php esc_html_e( 'Select at least one category or Auto-detect from JSON.', 'vl-core' ); ?></p>
+							</td>
 						</tr>
 						<tr>
 							<th scope="row"><label for="vl_json_origin"><?php esc_html_e( 'Image base URL (optional)', 'vl-core' ); ?></label></th>
@@ -910,16 +1196,27 @@ function vl_render_import_page() {
 		</div>
 	</div>
 	<style>
-		.vl-import-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:18px;margin-top:16px;max-width:1100px}
+		.vl-import-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:18px;margin-top:16px;max-width:1160px}
 		.vl-import-panel{background:#fff;border:1px solid #dcdcde;border-radius:10px;padding:16px 18px}
 		.vl-import-panel h2{margin-top:0}
 		.vl-source-list{list-style:none;margin:0 0 12px;padding:0}
 		.vl-source-list li{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #eee}
 		.vl-source-list code{display:block;color:#646970;font-size:12px;margin-top:3px;word-break:break-all}
+		.vl-source-info{flex:1;min-width:0}
+		.vl-source-cat-row{margin-top:6px;padding-left:22px;font-size:12px;color:#50575e}
+		.vl-source-cats-edit{margin-top:4px}
+		.vl-source-cats-edit summary{cursor:pointer;color:#2271b1;font-weight:500}
+		.vl-cat-picker{margin-top:6px;background:#f6f7f7;border:1px solid #dcdcde;border-radius:8px;padding:8px;max-height:220px;overflow-y:auto}
+		.vl-cat-picker__auto{display:flex;align-items:center;gap:6px;padding:6px 8px;margin-bottom:6px;background:#fff;border:1px solid #dcdcde;border-radius:6px;font-weight:600;cursor:pointer}
+		.vl-cat-picker__grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+		.vl-cat-picker__item{display:flex;align-items:center;gap:6px;padding:6px 8px;background:#fff;border:1px solid #dcdcde;border-radius:6px;cursor:pointer;font-size:12.5px;line-height:1.25}
+		.vl-cat-picker__auto:has(input:checked),.vl-cat-picker__item:has(input:checked){background:#eef5ff;border-color:#2271b1;color:#101828;font-weight:600}
 		.vl-json-help{margin-top:14px;background:#f6f7f7;border:1px solid #dcdcde;border-radius:8px;padding:10px 12px}
 		.vl-json-help pre{white-space:pre-wrap;margin:8px 0 0;font-size:12px}
-		.vl-local-sources{margin:12px 0}
-		@media (max-width:900px){.vl-import-grid{grid-template-columns:1fr}}
+		.vl-local-sources,.vl-sync-override{margin:12px 0}
+		.vl-sync-override summary{cursor:pointer}
+		@media (max-width:960px){.vl-import-grid{grid-template-columns:1fr}}
+		@media (max-width:520px){.vl-cat-picker__grid{grid-template-columns:1fr}}
 	</style>
 	<?php
 }
@@ -933,11 +1230,19 @@ function vl_handle_save_json_source() {
 	}
 	check_admin_referer( 'vl_save_json_source', 'vl_save_json_nonce' );
 
-	$label  = isset( $_POST['vl_json_label'] ) ? sanitize_text_field( wp_unslash( $_POST['vl_json_label'] ) ) : '';
-	$url    = isset( $_POST['vl_json_url'] ) ? esc_url_raw( wp_unslash( $_POST['vl_json_url'] ) ) : '';
-	$origin = isset( $_POST['vl_json_origin'] ) ? esc_url_raw( wp_unslash( $_POST['vl_json_origin'] ) ) : '';
+	$label   = isset( $_POST['vl_json_label'] ) ? sanitize_text_field( wp_unslash( $_POST['vl_json_label'] ) ) : '';
+	$url     = isset( $_POST['vl_json_url'] ) ? esc_url_raw( wp_unslash( $_POST['vl_json_url'] ) ) : '';
+	$origin  = isset( $_POST['vl_json_origin'] ) ? esc_url_raw( wp_unslash( $_POST['vl_json_origin'] ) ) : '';
+	if ( isset( $_POST['vl_json_categories'] ) ) {
+		$cat_raw = array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['vl_json_categories'] ) );
+	} elseif ( isset( $_POST['vl_json_category'] ) ) {
+		$cat_raw = sanitize_text_field( wp_unslash( $_POST['vl_json_category'] ) );
+	} else {
+		$cat_raw = array();
+	}
+	$cat_cfg = vl_parse_source_category_choice( $cat_raw );
 
-	if ( '' === $label || '' === $url ) {
+	if ( '' === $label || '' === $url || null === $cat_cfg ) {
 		wp_safe_redirect( admin_url( 'admin.php?page=vl-import-catalog&vl_msg=bad' ) );
 		exit;
 	}
@@ -949,16 +1254,21 @@ function vl_handle_save_json_source() {
 	$sources   = vl_get_json_sources();
 	$id        = 'url-' . substr( md5( $url . microtime( true ) ), 0, 10 );
 	$sources[] = array(
-		'id'     => $id,
-		'label'  => $label,
-		'type'   => 'url',
-		'url'    => $url,
-		'file'   => '',
-		'origin' => $origin,
+		'id'             => $id,
+		'label'          => $label,
+		'type'           => 'url',
+		'url'            => $url,
+		'file'           => '',
+		'origin'         => $origin,
+		'category_mode'  => $cat_cfg['category_mode'],
+		'category_ids'   => $cat_cfg['category_ids'],
+		'category_slugs' => $cat_cfg['category_slugs'],
+		'category_id'    => $cat_cfg['category_id'],
+		'category_slug'  => $cat_cfg['category_slug'],
 	);
 	update_option( 'vl_json_sources', array_values( $sources ), false );
 
-	wp_safe_redirect( admin_url( 'admin.php?page=vl-import-catalog&vl_msg=saved' ) );
+	wp_safe_redirect( admin_url( 'admin.php?page=vl-import-catalog&vl_msg=saved&vl_saved_id=' . rawurlencode( $id ) ) );
 	exit;
 }
 add_action( 'admin_post_vl_save_json_source', 'vl_handle_save_json_source' );
@@ -1052,14 +1362,65 @@ function vl_handle_import_catalog() {
 	}
 	check_admin_referer( 'vl_import_catalog', 'vl_import_nonce' );
 
-	$selected = isset( $_POST['vl_sources'] ) ? array_map( 'sanitize_text_field', wp_unslash( (array) $_POST['vl_sources'] ) ) : array();
+	$mode = isset( $_POST['vl_sync_mode'] ) ? sanitize_key( wp_unslash( $_POST['vl_sync_mode'] ) ) : 'data';
+
+	// Persist any per-source category updates made in the custom URLs list.
+	if ( isset( $_POST['vl_source_categories'] ) && is_array( $_POST['vl_source_categories'] ) ) {
+		$posted_cats = wp_unslash( $_POST['vl_source_categories'] );
+		$sources     = vl_get_json_sources();
+		$changed     = false;
+		foreach ( $sources as $idx => $src ) {
+			if ( empty( $src['id'] ) || ! isset( $posted_cats[ $src['id'] ] ) ) {
+				continue;
+			}
+			$raw_vals = is_array( $posted_cats[ $src['id'] ] )
+				? array_map( 'sanitize_text_field', $posted_cats[ $src['id'] ] )
+				: sanitize_text_field( (string) $posted_cats[ $src['id'] ] );
+			$parsed   = vl_parse_source_category_choice( $raw_vals );
+			if ( null !== $parsed ) {
+				$sources[ $idx ]['category_mode']  = $parsed['category_mode'];
+				$sources[ $idx ]['category_ids']   = $parsed['category_ids'];
+				$sources[ $idx ]['category_slugs'] = $parsed['category_slugs'];
+				$sources[ $idx ]['category_id']    = $parsed['category_id'];
+				$sources[ $idx ]['category_slug']  = $parsed['category_slug'];
+				$changed                           = true;
+			}
+		}
+		if ( $changed ) {
+			update_option( 'vl_json_sources', array_values( $sources ), false );
+		}
+	}
+
+	if ( 'save_cats' === $mode ) {
+		wp_safe_redirect( admin_url( 'admin.php?page=vl-import-catalog&vl_msg=cats_saved' ) );
+		exit;
+	}
+
+	$selected  = isset( $_POST['vl_sources'] ) ? array_map( 'sanitize_text_field', wp_unslash( (array) $_POST['vl_sources'] ) ) : array();
 	$to_import = vl_resolve_import_sources( $selected );
 	if ( empty( $to_import ) ) {
 		wp_safe_redirect( admin_url( 'admin.php?page=vl-import-catalog&vl_msg=none' ) );
 		exit;
 	}
 
-	$mode        = isset( $_POST['vl_sync_mode'] ) ? sanitize_key( wp_unslash( $_POST['vl_sync_mode'] ) ) : 'data';
+	if ( isset( $_POST['vl_sync_categories'] ) ) {
+		$sync_cat_raw = array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['vl_sync_categories'] ) );
+	} elseif ( isset( $_POST['vl_sync_category'] ) ) {
+		$sync_cat_raw = sanitize_text_field( wp_unslash( $_POST['vl_sync_category'] ) );
+	} else {
+		$sync_cat_raw = array();
+	}
+	$sync_cat_cfg = vl_parse_source_category_choice( $sync_cat_raw );
+	if ( null !== $sync_cat_cfg ) {
+		foreach ( $to_import as $idx => $src ) {
+			$to_import[ $idx ]['category_mode']  = $sync_cat_cfg['category_mode'];
+			$to_import[ $idx ]['category_ids']   = $sync_cat_cfg['category_ids'];
+			$to_import[ $idx ]['category_slugs'] = $sync_cat_cfg['category_slugs'];
+			$to_import[ $idx ]['category_id']    = $sync_cat_cfg['category_id'];
+			$to_import[ $idx ]['category_slug']  = $sync_cat_cfg['category_slug'];
+		}
+	}
+
 	$with_images = ( 'images' === $mode ) || isset( $_POST['vl_with_images'] );
 	$queue       = array(
 		'remaining'   => $to_import,
