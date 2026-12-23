@@ -31,6 +31,8 @@ wp-content/ai1wm-backups/
 # Dependencies / build
 node_modules/
 vendor/
+# WordPress core ships React, lodash etc. here; the block editor needs them
+!/wp-includes/js/dist/vendor/
 *.zip
 *.sql
 *.sql.gz
